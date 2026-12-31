@@ -63,6 +63,30 @@ assert.equal(rootHolder.picker.value,'mdi:stairs');
 assert.equal(itemHolder.picker.value,'');
 rootHolder.picker['value-changed']({detail:{value:'mdi:home-outline'},stopPropagation(){}});
 assert.equal(iconEditor._config.icon,'mdi:home-outline');
+const demo=new Card();
+const contact={entity_id:'binary_sensor.window',state:'on',attributes:{device_class:'window'}};
+demo.setConfig({lights:['light.kitchen'],light_icon_only:true,items:[
+  {type:'sensor',entity:contact.entity_id,state_colors:{on:'#dc2626',off:'#16a34a'}},
+  {type:'action',name:'Pause',icon_only:true,service:'script.turn_on'},
+  {type:'action',name:'Details',icon_only:true,service:'script.turn_on'}
+]});
+const refresh=()=>{demo.hass={states:{...states,[contact.entity_id]:contact}};return demo.shadowRoot.innerHTML};
+assert.match(refresh(),/color:#dc2626.*Offen/);
+assert.equal(refresh().match(/class="action symbol"/g).length,3);
+assert.match(refresh(),/aria-label="Pause"/);
+assert.doesNotMatch(refresh(),/>Pause</);
+contact.state='off';
+assert.match(refresh(),/color:#16a34a.*Geschlossen/);
+contact.state='unavailable';
+assert.doesNotMatch(refresh(),/Geschlossen|color:#16a34a/);
+const colors=new Editor();
+colors._config={items:[{state_colors:{off:'green'}}]};
+colors.emit=()=>{};colors.render=()=>{};
+colors.update('state_colors.on','red',{dataset:{index:0}});
+assert.equal(colors._config.items[0].state_colors.on,'red');
+colors.update('state_colors.on','',{dataset:{index:0}});
+assert.equal(colors._config.items[0].state_colors.on,undefined);
+assert.equal(colors._config.items[0].state_colors.off,'green');
 const card=new Card();
 card.setConfig({name:'<Kitchen>',icon_color:'#123abc',lights:['light.kitchen','switch.kitchen'],items:[
  {type:'sensor',entity:'sensor.temp',icon_color:'orange'},
