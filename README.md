@@ -2,7 +2,7 @@
 
 Eine modulare Lovelace-Raumkarte für Home Assistant. Keine zusätzliche Integration und keine Drittanbieter-Karte erforderlich.
 
-## Installation (Entwicklungsstand 0.1.3)
+## Installation (Entwicklungsstand 0.1.4)
 
 1. `ourroom.js` nach `/config/www/ourroom.js` kopieren.
 2. Unter Einstellungen → Dashboards → Ressourcen als JavaScript-Modul hinzufügen: `/local/ourroom.js`.
@@ -115,3 +115,21 @@ items:
 ```
 
 Der Lichtbutton und einzelne Aktionen lassen sich unabhängig auf Symbolansicht umstellen. Der Name bleibt als Tooltip und für Screenreader erhalten. Drei Symbolbuttons benötigen mindestens 148 px Innenbreite (3 × 44 px plus zwei Abstände). Bei weniger Platz brechen die Buttons um.
+
+## Pfadsuche und Farbregeln (0.1.4)
+
+Im Feld **Dashboard-Pfad** nach Dashboard, Ansicht oder Pfad suchen. Die Auswahl lädt beim Öffnen die erreichbaren Lovelace-Konfigurationen. Freie interne Pfade mit / bleiben möglich. Ohne Ansichtspfad wird der Index verwendet.
+
+Unter **Farbregeln** gelten die Regeln von oben nach unten. Der erste Treffer bestimmt die Iconfarbe, danach greifen die bisherigen `state_colors` und die Standardfarbe. Ein-/Aus-Vorgaben erscheinen nur bei binären Entitäten. Beispielwerte für einen Temperatursensor:
+
+```yaml
+- type: sensor
+  entity: sensor.kitchen_temperature
+  icon: mdi:thermometer
+  color_rules:
+    - {op: lt, value: 18, color: "#3b82f6"}
+    - {op: between, value: 18, max: 24, color: "#16a34a"}
+    - {op: gt, value: 24, color: "#dc2626"}
+```
+
+Vergleiche: `lt`, `lte`, `gt`, `gte`, `between` (beide Grenzen eingeschlossen), `eq`, `ne`, `contains` und `missing` (fehlend, unknown oder unavailable). Zahlen mit Dezimalkomma oder Punkt ohne Einheit eingeben. Textvergleiche nutzen den exakten HA-Rohzustand. Die Regeln gelten für Sensor, Status, Toggle und Progress, jeweils für den Entitätszustand vor einer Anzeigeumrechnung.
