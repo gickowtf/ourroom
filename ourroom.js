@@ -1,6 +1,6 @@
-/* OurRoom 0.1.2 — dependency-free Lovelace room card */
+/* OurRoom 0.1.3 — dependency-free Lovelace room card */
 (() => {
-  const VERSION = '0.1.2';
+  const VERSION = '0.1.3';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const iconColor = value => typeof value==='string' && /^(?:#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|[a-z]+)$/i.test(value.trim()) ? value.trim() : '';
   const list = value => Array.isArray(value) ? value : [];
@@ -33,6 +33,18 @@
     const n=seconds(value);
     return n===null ? null : n*(item.unit==='minutes'?60:item.unit==='hours'?3600:1);
   }
+  function stateColor(item,s){
+    const key=s?.state??'unavailable';
+    return iconColor(item.state_colors?.[key]) || item.icon_color;
+  }
+  function sensorText(item,s){
+    if(!available(s))return '—';
+    if(typeof item.state_labels?.[s.state]==='string')return item.state_labels[s.state];
+    if(item.entity?.startsWith('binary_sensor.') && ['window','door','opening','garage_door'].includes(s.attributes?.device_class)){
+      return s.state==='on'?'Offen':s.state==='off'?'Geschlossen':'—';
+    }
+    return (s.state+' '+(item.unit||s.attributes?.unit_of_measurement||'')).trim();
+  }
   function visible(hass,item) {
     if (!item.visibility_entity) return true;
     const s=entity(hass,item.visibility_entity);
@@ -53,10 +65,10 @@
     .name{font-size:19px;font-weight:650}.sub,.label{color:var(--secondary-text-color);font-size:12px}
     .sensors{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:12px}.sensor{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600;min-height:26px}
     ha-icon{--mdc-icon-size:20px;flex-shrink:0}.room-icon ha-icon{--mdc-icon-size:27px}
-    .actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,112px),1fr));gap:8px;margin-top:12px}
+    .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
     button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;min-height:44px;touch-action:manipulation;box-sizing:border-box}
     button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
-    .action{border:1px solid var(--divider-color);border-radius:11px;display:flex;justify-content:center;align-items:center;gap:7px;padding:8px;font-size:13px;font-weight:600}
+    .action.symbol{flex:1 0 44px;min-width:44px}.action{flex:1 0 112px;min-width:0;max-width:100%;overflow-wrap:anywhere;border:1px solid var(--divider-color);border-radius:11px;display:flex;justify-content:center;align-items:center;gap:7px;padding:8px;font-size:13px;font-weight:600}
     .action:hover,.link:hover{background:var(--secondary-background-color)}.link{border-radius:9px;min-width:44px}
     .rows{display:grid;gap:9px;margin-top:12px;border-top:1px solid var(--divider-color);padding-top:10px}
     .row{display:flex;align-items:center;gap:10px;min-width:0;min-height:38px}.row .details{flex:1;min-width:0}.row .main{font-weight:600;font-size:14px;overflow-wrap:anywhere}
@@ -90,15 +102,22 @@
       const ico=(icon,color)=>'<ha-icon icon="'+esc(icon)+'"'+(iconColor(color)?' style="color:'+esc(iconColor(color))+'"':'')+'></ha-icon>';
       const sensors=shown.filter(x=>x.item.type==='sensor').map(({item})=>{
         const s=entity(h,item.entity);
-        return '<span class="sensor" title="'+esc(title(h,item))+'">'+ico(item.icon||s?.attributes?.icon||'mdi:gauge',item.icon_color)+esc(available(s)?s.state+' '+(item.unit||s.attributes?.unit_of_measurement||''):'—')+'</span>';
+        return '<span class="sensor" title="'+esc(title(h,item))+'">'+ico(item.icon||s?.attributes?.icon||'mdi:gauge',stateColor(item,s))+esc(sensorText(item,s))+'</span>';
       }).join('');
-      const actions=shown.filter(x=>x.item.type==='action').map(({item,index})=>'<button class="action" data-action="'+index+'" '+(!item.service?'disabled':'')+'>'+ico(item.icon||'mdi:gesture-tap-button',item.icon_color)+esc(title(h,item))+'</button>').join('');
-      const lightButton=c.lights.length?'<button class="action" data-light '+(unknown&&!active?'disabled':'')+'>'+ico(active?'mdi:lightbulb-off':'mdi:lightbulb-on')+(active?'Licht aus':'Licht an')+'</button>':'';
+      const button=(name,icon,color,only,attrs)=>{
+        const label=esc(name);
+        return '<button class="action'+(only?' symbol':'')+'" aria-label="'+label+'" title="'+label+'" '+attrs+'>'+ico(icon,color)+(only?'':label)+'</button>';
+      };
+      const actions=shown.filter(x=>x.item.type==='action').map(({item,index})=>
+        button(item.name||entity(h,item.entity)?.attributes?.friendly_name||item.entity||item.service||'Aktion',
+          item.icon||'mdi:gesture-tap-button',item.icon_color,item.icon_only===true,
+          'data-action="'+index+'"'+(!item.service?' disabled':''))).join('');
+      const lightButton=c.lights.length?button(active?'Licht aus':'Licht an',active?'mdi:lightbulb-off':'mdi:lightbulb-on','',c.light_icon_only===true,'data-light'+(unknown&&!active?' disabled':'')):'';
       const rows=shown.filter(x=>['toggle','status','progress'].includes(x.item.type)).map(({item,index})=>{
         const s=entity(h,item.entity); const ok=available(s);const value=ok?(item.state_labels?.[s.state]??s.state):'Nicht verfügbar';
         const icon=item.icon||s?.attributes?.icon||({toggle:'mdi:toggle-switch-outline',status:'mdi:information-outline',progress:'mdi:timer-outline'}[item.type]);
         let control=item.type==='toggle'?'<button class="toggle" role="switch" aria-label="'+esc(title(h,item))+'" aria-checked="'+(s?.state==='on')+'" data-toggle="'+index+'" '+(!ok?'disabled':'')+'></button>':item.type==='progress'?'<span class="time" data-time="'+index+'">—</span>':'<span class="value">'+esc(value)+'</span>';
-        return '<div><div class="row">'+ico(icon,item.icon_color)+'<div class="details"><div class="main">'+esc(title(h,item))+'</div>'+(item.description?'<div class="sub">'+esc(item.description)+'</div>':'')+'</div>'+control+'</div>'+(item.type==='progress'&&item.duration?'<div class="track"><div class="fill" data-fill="'+index+'"></div></div>':'')+'</div>';
+        return '<div><div class="row">'+ico(icon,stateColor(item,s))+'<div class="details"><div class="main">'+esc(title(h,item))+'</div>'+(item.description?'<div class="sub">'+esc(item.description)+'</div>':'')+'</div>'+control+'</div>'+(item.type==='progress'&&item.duration?'<div class="track"><div class="fill" data-fill="'+index+'"></div></div>':'')+'</div>';
       }).join('');
       this.shadowRoot.innerHTML='<style>'+css+'</style><ha-card class="'+(c.compact?'compact':'')+'"><div class="header"><div class="room-icon '+(active?'on':'')+'">'+ico(c.icon||'mdi:home-outline',c.icon_color)+'</div><div class="heading"><div class="name">'+esc(c.name||'Raum')+'</div>'+(c.lights.length?'<div class="sub">'+esc(count?count+' Licht'+(count===1?'':'er')+' an':unknown?'Lichtstatus unbekannt':'Licht aus')+'</div>':'')+'</div>'+(c.navigation_path?'<button class="link" data-nav aria-label="Raum öffnen">'+ico('mdi:chevron-right')+'</button>':'')+'</div>'+(sensors?'<div class="sensors">'+sensors+'</div>':'')+(lightButton||actions?'<div class="actions">'+lightButton+actions+'</div>':'')+(rows?'<div class="rows">'+rows+'</div>':'')+(this._error?'<div class="error" role="alert">'+esc(this._error)+'</div>':'')+'</ha-card>';
       this.shadowRoot.querySelectorAll('button').forEach(b=>b.onclick=()=>this.run(b));
@@ -228,9 +247,18 @@
     update(key,value,parent){
       if(parent){
         const n=Number(parent.dataset.index),items=[...this._config.items];
+        if(key.startsWith('state_colors.')){
+          const state=key.split('.')[1],colors={...items[n].state_colors};
+          if(value)colors[state]=value;else delete colors[state];
+          key='state_colors';value=colors;
+        }
         items[n]={...items[n],[key]:value};this._config={...this._config,items};
       }else this._config={...this._config,[key]:value};
       this.emit();this.render();
+      if(key==='state_colors'&&parent){
+        const panel=this.shadowRoot.querySelector('[data-index="'+parent.dataset.index+'"] details');
+        if(panel)panel.open=true;
+      }
     }
     refreshPickers(){
       for(const picker of this.shadowRoot.querySelectorAll('[data-picker]')){
@@ -281,14 +309,25 @@
     render(){
       const c=this._config;
       const field=(key,label,value)=>'<label>'+esc(label)+'<input data-key="'+key+'" value="'+esc(value??'')+'"></label>';
-      const colorField=value=>'<div class="color-field"><label>Iconfarbe<input type="color" data-key="icon_color" value="'+esc(/^#[0-9a-f]{6}$/i.test(value||'')?value:'#eab308')+'"></label><span class="muted">'+(iconColor(value)?esc(value):'Standardfarbe')+'</span><button type="button" data-reset-color '+(!iconColor(value)?'disabled':'')+'>Zurücksetzen</button></div>';
+      const colorField=(value,key='icon_color',label='Iconfarbe',fallback='#eab308')=>
+        '<div class="color-field"><label>'+label+'<input type="color" data-key="'+key+'" value="'+esc(/^#[0-9a-f]{6}$/i.test(value||'')?value:fallback)+'"></label><span class="muted">'+(iconColor(value)?esc(value):'Standardfarbe')+'</span><button type="button" data-reset-color="'+key+'" '+(!iconColor(value)?'disabled':'')+'>Zurücksetzen</button></div>';
+      const check=(key,value,label)=>'<label><span><input type="checkbox" data-key="'+key+'" '+(value===true?'checked':'')+'> '+label+'</span></label>';
+      const options=i=>{
+        if(i.type==='action')return check('icon_only',i.icon_only,'Nur Symbol anzeigen');
+        if(!['sensor','status','toggle','progress'].includes(i.type))return '';
+        const contact=['window','door','opening','garage_door'].includes(entity(this._hass,i.entity)?.attributes?.device_class);
+        return '<details><summary>Farben je Zustand</summary>'+
+          colorField(i.state_colors?.on,'state_colors.on',contact?'Offen (on)':'Ein (on)','#dc2626')+
+          colorField(i.state_colors?.off,'state_colors.off',contact?'Geschlossen (off)':'Aus (off)','#16a34a')+
+          '<button type="button" data-contact-colors>Rot für on, Grün für off einsetzen</button></details>';
+      };
       const iconField=value=>'<div data-icon-picker><label>Icon (MDI)<div class="icon-fallback"><ha-icon icon="'+esc(value||'mdi:help-circle-outline')+'"></ha-icon><input data-icon-manual list="ourroom-icons" value="'+esc(value||'')+'" placeholder="mdi:…"></div></label><div class="muted">MDI-Name eingeben oder Vorschlag auswählen</div></div>';
       let pickerIndex=0;
       const picker=(key,label,value='')=>{
         const id='picker-'+pickerIndex++;
         return '<div class="picker" data-picker="'+key+'"><label for="'+id+'">'+esc(label)+'</label><input id="'+id+'" class="entity-search" type="search" autocomplete="off" placeholder="Name oder Entitäts-ID suchen…" value="'+esc(value??'')+'" aria-describedby="'+id+'-status" aria-expanded="false"><div id="'+id+'-status" class="validation" aria-live="polite"></div><div class="results"></div></div>';
       };
-      this.shadowRoot.innerHTML='<style>:host{display:block}label{display:grid;gap:4px;font-size:13px}input,select,textarea,button{box-sizing:border-box;font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:10px;width:100%}input[type=checkbox]{width:auto}button{cursor:pointer}section{display:grid;gap:10px;border:1px solid var(--divider-color);border-radius:10px;padding:12px;margin:9px 0}.line{display:flex;gap:6px;align-items:center}.line button{width:auto}.muted{color:var(--secondary-text-color);font-size:12px}.picker{display:grid;gap:4px}.validation{font-size:11px;min-height:14px;color:var(--secondary-text-color)}.validation[data-status=error],.chip[data-status=error]{color:var(--error-color,#db4437)}.validation[data-status=warning],.chip[data-status=warning]{color:var(--warning-color,#e4a11b)}.validation[data-status=ok]{color:var(--success-color,#169b62)}input[aria-invalid=true]{border-color:var(--error-color,#db4437)}.results{display:none;max-height:230px;overflow:auto;border:1px solid var(--divider-color);border-radius:8px}.picker.open .results{display:grid}.result{border:0;border-bottom:1px solid var(--divider-color);border-radius:0;text-align:left;display:grid;gap:3px;min-height:48px}.result:hover,.result:focus-visible{background:var(--secondary-background-color)}.result-name{font-weight:550;font-size:13px}.result-id,.empty{color:var(--secondary-text-color);font-size:11px;overflow-wrap:anywhere}.empty{padding:10px}.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{display:flex;align-items:center;gap:5px;border:1px solid var(--divider-color);padding:3px 4px 3px 8px;border-radius:20px;font-size:12px;max-width:100%;overflow-wrap:anywhere}.chip button{border:0;width:30px;padding:5px;border-radius:50%}ha-icon-picker{display:block;width:100%}.icon-fallback{display:flex;align-items:center;gap:8px}.icon-fallback ha-icon{flex:none}.color-field{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.color-field input[type=color]{height:40px;width:62px;padding:4px;cursor:pointer}.color-field button{width:auto}.color-field button:disabled{opacity:.5}.color-field .muted{align-self:center}</style><datalist id="ourroom-icons">'+commonIcons.map(i=>'<option value="mdi:'+i+'"></option>').join('')+'</datalist><section>'+field('name','Raumname',c.name)+iconField(c.icon)+colorField(c.icon_color)+field('navigation_path','Dashboard-Pfad (optional)',c.navigation_path)+'<div class="chips">'+list(c.lights).map(id=>'<span class="chip" data-light-chip="'+esc(id)+'"><span class="chip-label">'+esc(id)+'</span><button type="button" data-remove-light="'+esc(id)+'" aria-label="'+esc(id)+' entfernen">×</button></span>').join('')+'</div>'+picker('lights','Licht / Switch hinzufügen')+'<label><span><input type="checkbox" data-key="compact" '+(c.compact?'checked':'')+'> Kompakt</span></label></section><strong>Elemente</strong>'+list(c.items).map((i,n)=>'<section data-index="'+n+'"><div class="line"><strong>'+esc(i.name||i.type)+'</strong><button data-move="-1">↑</button><button data-move="1">↓</button><button data-delete>Entfernen</button></div><label>Typ<select data-key="type">'+['sensor','action','toggle','status','progress'].map(t=>'<option '+(i.type===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+field('name','Name',i.name)+picker('entity','Entität',i.entity)+iconField(i.icon)+colorField(i.icon_color)+(i.type==='action'?field('service','Aktion (domain.service)',i.service):'')+(i.type==='progress'?field('remaining_attribute','Restzeit-Attribut (optional)',i.remaining_attribute)+field('duration','Gesamtdauer in Sekunden (optional)',i.duration)+'<label>Einheit der Restzeit<select data-key="unit">'+['seconds','minutes','hours'].map(v=>'<option '+((i.unit||'seconds')===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>':'')+(i.type==='sensor'?field('unit','Einheit (optional)',i.unit):'')+picker('visibility_entity','Nur anzeigen wenn Entität (optional)',i.visibility_entity)+field('visibility_state','… Zustand entspricht',i.visibility_state??'on')+'</section>').join('')+'<button data-add>+ Element hinzufügen</button><p class="muted">Erweiterte Aktionsdaten und Zustandsbezeichnungen sind im YAML-Editor konfigurierbar.</p>';
+      this.shadowRoot.innerHTML='<style>:host{display:block}label{display:grid;gap:4px;font-size:13px}input,select,textarea,button{box-sizing:border-box;font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:10px;width:100%}input[type=checkbox]{width:auto}button{cursor:pointer}section{display:grid;gap:10px;border:1px solid var(--divider-color);border-radius:10px;padding:12px;margin:9px 0}.line{display:flex;gap:6px;align-items:center}.line button{width:auto}.muted{color:var(--secondary-text-color);font-size:12px}.picker{display:grid;gap:4px}.validation{font-size:11px;min-height:14px;color:var(--secondary-text-color)}.validation[data-status=error],.chip[data-status=error]{color:var(--error-color,#db4437)}.validation[data-status=warning],.chip[data-status=warning]{color:var(--warning-color,#e4a11b)}.validation[data-status=ok]{color:var(--success-color,#169b62)}input[aria-invalid=true]{border-color:var(--error-color,#db4437)}.results{display:none;max-height:230px;overflow:auto;border:1px solid var(--divider-color);border-radius:8px}.picker.open .results{display:grid}.result{border:0;border-bottom:1px solid var(--divider-color);border-radius:0;text-align:left;display:grid;gap:3px;min-height:48px}.result:hover,.result:focus-visible{background:var(--secondary-background-color)}.result-name{font-weight:550;font-size:13px}.result-id,.empty{color:var(--secondary-text-color);font-size:11px;overflow-wrap:anywhere}.empty{padding:10px}.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{display:flex;align-items:center;gap:5px;border:1px solid var(--divider-color);padding:3px 4px 3px 8px;border-radius:20px;font-size:12px;max-width:100%;overflow-wrap:anywhere}.chip button{border:0;width:30px;padding:5px;border-radius:50%}ha-icon-picker{display:block;width:100%}.icon-fallback{display:flex;align-items:center;gap:8px}.icon-fallback ha-icon{flex:none}.color-field{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.color-field input[type=color]{height:40px;width:62px;padding:4px;cursor:pointer}.color-field button{width:auto}.color-field button:disabled{opacity:.5}.color-field .muted{align-self:center}</style><datalist id="ourroom-icons">'+commonIcons.map(i=>'<option value="mdi:'+i+'"></option>').join('')+'</datalist><section>'+field('name','Raumname',c.name)+iconField(c.icon)+colorField(c.icon_color)+field('navigation_path','Dashboard-Pfad (optional)',c.navigation_path)+'<div class="chips">'+list(c.lights).map(id=>'<span class="chip" data-light-chip="'+esc(id)+'"><span class="chip-label">'+esc(id)+'</span><button type="button" data-remove-light="'+esc(id)+'" aria-label="'+esc(id)+' entfernen">×</button></span>').join('')+'</div>'+picker('lights','Licht / Switch hinzufügen')+check('light_icon_only',c.light_icon_only,'Lichtbutton nur als Symbol')+'<label><span><input type="checkbox" data-key="compact" '+(c.compact?'checked':'')+'> Kompakt</span></label></section><strong>Elemente</strong>'+list(c.items).map((i,n)=>'<section data-index="'+n+'"><div class="line"><strong>'+esc(i.name||i.type)+'</strong><button data-move="-1">↑</button><button data-move="1">↓</button><button data-delete>Entfernen</button></div><label>Typ<select data-key="type">'+['sensor','action','toggle','status','progress'].map(t=>'<option '+(i.type===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+field('name','Name',i.name)+picker('entity','Entität',i.entity)+iconField(i.icon)+colorField(i.icon_color)+options(i)+(i.type==='action'?field('service','Aktion (domain.service)',i.service):'')+(i.type==='progress'?field('remaining_attribute','Restzeit-Attribut (optional)',i.remaining_attribute)+field('duration','Gesamtdauer in Sekunden (optional)',i.duration)+'<label>Einheit der Restzeit<select data-key="unit">'+['seconds','minutes','hours'].map(v=>'<option '+((i.unit||'seconds')===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>':'')+(i.type==='sensor'?field('unit','Einheit (optional)',i.unit):'')+picker('visibility_entity','Nur anzeigen wenn Entität (optional)',i.visibility_entity)+field('visibility_state','… Zustand entspricht',i.visibility_state??'on')+'</section>').join('')+'<button data-add>+ Element hinzufügen</button><p class="muted">Erweiterte Aktionsdaten und Zustandsbezeichnungen sind im YAML-Editor konfigurierbar.</p>';
       this.refreshPickers();
       for(const input of this.shadowRoot.querySelectorAll('[data-icon-manual]')){
         input.onchange=()=>{
@@ -317,7 +356,11 @@
           else this.showValidation(widget,input.value);
         };
       }
-      this.shadowRoot.querySelectorAll('[data-reset-color]').forEach(b=>b.onclick=()=>this.update('icon_color','',b.closest('[data-index]')));
+      this.shadowRoot.querySelectorAll('[data-contact-colors]').forEach(b=>b.onclick=()=>{
+        const parent=b.closest('[data-index]'),item=this._config.items[Number(parent.dataset.index)];
+        this.update('state_colors',{...item.state_colors,on:'#dc2626',off:'#16a34a'},parent);
+      });
+      this.shadowRoot.querySelectorAll('[data-reset-color]').forEach(b=>b.onclick=()=>this.update(b.dataset.resetColor,'',b.closest('[data-index]')));
       this.shadowRoot.querySelectorAll('[data-remove-light]').forEach(b=>b.onclick=()=>this.update('lights',list(c.lights).filter(id=>id!==b.dataset.removeLight)));
       this.shadowRoot.querySelectorAll('[data-key]').forEach(el=>el.onchange=()=>this.update(el.dataset.key,el.type==='checkbox'?el.checked:el.value,el.closest('[data-index]')));
       this.shadowRoot.querySelector('[data-add]').onclick=()=>this.update('items',[...list(this._config.items),{type:'sensor',name:''}]);
