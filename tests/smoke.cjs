@@ -41,18 +41,43 @@ assert.equal(editor.selectEntity(mockPicker,'sensor.not_found'),false);
 assert.equal(updates.length,0);
 assert.equal(editor.selectEntity(mockPicker,'sensor.kitchen_humidity'),true);
 assert.equal(updates[0][1],'sensor.kitchen_humidity');
+const iconEditor=new Editor();
+iconEditor._config={icon:'mdi:home',items:[{type:'sensor',icon:'mdi:gauge'}]};
+let emitted=0;
+iconEditor.emit=()=>emitted++;
+iconEditor.changeIcon('mdi:stairs',null);
+assert.equal(iconEditor._config.icon,'mdi:stairs');
+iconEditor.changeIcon('mdi:thermometer',{dataset:{index:'0'}});
+assert.equal(iconEditor._config.items[0].icon,'mdi:thermometer');
+iconEditor.changeIcon('mdi:thermometer',{dataset:{index:'0'}});
+assert.equal(emitted,2);
+iconEditor.changeIcon(undefined,{dataset:{index:'0'}});
+assert.equal(iconEditor._config.items[0].icon,'');
+const rootHolder={querySelector:()=>null,closest:()=>null,replaceChildren(picker){this.picker=picker}};
+const itemHolder={querySelector:()=>null,closest:()=>({dataset:{index:'0'}}),replaceChildren(picker){this.picker=picker}};
+context.document={createElement:()=>({addEventListener(type,fn){this[type]=fn}})};
+classes.set('ha-icon-picker',class {});
+iconEditor.shadowRoot.querySelectorAll=()=>[rootHolder,itemHolder];
+iconEditor.mountIconPickers();
+assert.equal(rootHolder.picker.value,'mdi:stairs');
+assert.equal(itemHolder.picker.value,'');
+rootHolder.picker['value-changed']({detail:{value:'mdi:home-outline'},stopPropagation(){}});
+assert.equal(iconEditor._config.icon,'mdi:home-outline');
 const card=new Card();
-card.setConfig({name:'<Kitchen>',lights:['light.kitchen','switch.kitchen'],items:[
- {type:'sensor',entity:'sensor.temp'},
+card.setConfig({name:'<Kitchen>',icon_color:'#123abc',lights:['light.kitchen','switch.kitchen'],items:[
+ {type:'sensor',entity:'sensor.temp',icon_color:'orange'},
  {type:'action',name:'Pause',service:'script.turn_on',entity:'script.pause'},
  {type:'toggle',entity:'input_boolean.motion'},
  {type:'progress',name:'Timer',entity:'timer.pause',visibility_entity:'timer.pause',visibility_state:'active',duration:420},
  {type:'progress',name:'Dishwasher',entity:'sensor.dishwasher',unit:'minutes',duration:3600},
- {type:'status',name:'Missing',entity:'sensor.missing'},
+ {type:'status',name:'Missing',entity:'sensor.missing',icon_color:'red;display:none'},
 ]});
 card.hass={states,callService:async(...args)=>calls.push(args)};
 assert.match(card.shadowRoot.innerHTML,/&lt;Kitchen&gt;/);
 assert.match(card.shadowRoot.innerHTML,/21.4 °C/);
+assert.match(card.shadowRoot.innerHTML,/style="color:#123abc"/);
+assert.match(card.shadowRoot.innerHTML,/style="color:orange"/);
+assert.doesNotMatch(card.shadowRoot.innerHTML,/style="color:red;display:none"/);
 assert.match(card.shadowRoot.innerHTML,/Licht aus/);
 assert.doesNotMatch(card.shadowRoot.innerHTML,/data-time="3"/);
 assert.match(card.shadowRoot.innerHTML,/Nicht verfügbar/);
