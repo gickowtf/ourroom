@@ -19,6 +19,28 @@ const states={
  'sensor.dishwasher':{entity_id:'sensor.dishwasher',state:'12',attributes:{}},
  'input_boolean.motion':{entity_id:'input_boolean.motion',state:'on',attributes:{}},
 };
+const Editor=classes.get('ourroom-editor'), editor=new Editor();
+editor._hass={states:{...states,
+  'sensor.kitchen_humidity':{state:'unavailable',attributes:{friendly_name:'Küche Luftfeuchtigkeit'}},
+  'sensor.kitchen_temp':{state:'21',attributes:{friendly_name:'Küche Temperatur'}},
+}};
+editor._config={lights:['light.kitchen'],items:[]};
+assert.equal(editor.entityStatus('sensor.not_found').kind,'error');
+assert.equal(editor.entityStatus('sensor.kitchen_humidity').kind,'warning');
+assert.equal(editor.entityStatus('sensor.kitchen_temp').kind,'ok');
+assert.equal(editor.entityStatus('sensor.kitchen_temp',true).kind,'error');
+assert.equal(editor.searchEntities('küche temperatur')[0][0],'sensor.kitchen_temp');
+assert.equal(editor.searchEntities('kitchen humidity')[0][0],'sensor.kitchen_humidity');
+assert.equal(editor.searchEntities('',true).length,1);
+assert.equal(editor.searchEntities('',true)[0][0],'switch.kitchen');
+const mockPicker={dataset:{picker:'entity'},querySelector:()=>({}),classList:{remove:()=>{}},closest:()=>null};
+const updates=[];
+editor.showValidation=()=>{};
+editor.update=(...args)=>updates.push(args);
+assert.equal(editor.selectEntity(mockPicker,'sensor.not_found'),false);
+assert.equal(updates.length,0);
+assert.equal(editor.selectEntity(mockPicker,'sensor.kitchen_humidity'),true);
+assert.equal(updates[0][1],'sensor.kitchen_humidity');
 const card=new Card();
 card.setConfig({name:'<Kitchen>',lights:['light.kitchen','switch.kitchen'],items:[
  {type:'sensor',entity:'sensor.temp'},
