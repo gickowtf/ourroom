@@ -1,0 +1,65 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+const classes = new Map();
+class Element {
+  attachShadow() { this.shadowRoot = {innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null}; }
+}
+const context={HTMLElement:Element,customElements:{get:n=>classes.get(n),define:(n,c)=>classes.set(n,c)},window:{},console,Date,setInterval,clearInterval};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../ourroom.js'),'utf8'),context);
+const Card=classes.get('ourroom-card');
+assert.ok(Card);assert.ok(classes.get('ourroom-editor'));
+const calls=[];
+const states={
+ 'light.kitchen':{entity_id:'light.kitchen',state:'on',attributes:{}},
+ 'switch.kitchen':{entity_id:'switch.kitchen',state:'off',attributes:{}},
+ 'timer.pause':{entity_id:'timer.pause',state:'idle',attributes:{}},
+ 'sensor.temp':{entity_id:'sensor.temp',state:'21.4',attributes:{unit_of_measurement:'°C'}},
+ 'sensor.dishwasher':{entity_id:'sensor.dishwasher',state:'12',attributes:{}},
+ 'input_boolean.motion':{entity_id:'input_boolean.motion',state:'on',attributes:{}},
+};
+const card=new Card();
+card.setConfig({name:'<Kitchen>',lights:['light.kitchen','switch.kitchen'],items:[
+ {type:'sensor',entity:'sensor.temp'},
+ {type:'action',name:'Pause',service:'script.turn_on',entity:'script.pause'},
+ {type:'toggle',entity:'input_boolean.motion'},
+ {type:'progress',name:'Timer',entity:'timer.pause',visibility_entity:'timer.pause',visibility_state:'active',duration:420},
+ {type:'progress',name:'Dishwasher',entity:'sensor.dishwasher',unit:'minutes',duration:3600},
+ {type:'status',name:'Missing',entity:'sensor.missing'},
+]});
+card.hass={states,callService:async(...args)=>calls.push(args)};
+assert.match(card.shadowRoot.innerHTML,/&lt;Kitchen&gt;/);
+assert.match(card.shadowRoot.innerHTML,/21.4 °C/);
+assert.match(card.shadowRoot.innerHTML,/Licht aus/);
+assert.doesNotMatch(card.shadowRoot.innerHTML,/data-time="3"/);
+assert.match(card.shadowRoot.innerHTML,/Nicht verfügbar/);
+const button=(key,value='')=>({hasAttribute:name=>name===key,dataset:{[key.replace('data-','')]:value}});
+module.exports = (async()=>{
+ await card.run(button('data-light'));
+ assert.deepEqual(JSON.parse(JSON.stringify(calls.slice(0,2))),[['light','turn_off',{}, {entity_id:['light.kitchen']}],['switch','turn_off',{}, {entity_id:['switch.kitchen']}]]);
+ await card.run(button('data-action','1'));
+ assert.equal(calls[2][1],'turn_on');
+ assert.equal(calls[2][3].entity_id,'script.pause');
+ await card.run(button('data-toggle','2'));
+ assert.equal(calls[3][0],'input_boolean');
+ assert.equal(calls[3][1],'turn_off');
+ states['timer.pause']={entity_id:'timer.pause',state:'active',attributes:{finishes_at:new Date(Date.now()+65000).toISOString()}};
+ card.hass={states,callService:async(...args)=>calls.push(args)};
+ assert.match(card.shadowRoot.innerHTML,/data-time="3"/);
+ const time=[{dataset:{time:'3'}},{dataset:{time:'4'}}];
+ const bar={style:{}};
+ card.shadowRoot.querySelectorAll=()=>time;
+ card.shadowRoot.querySelector=()=>bar;
+ card.tick();
+ assert.ok(['01:05','01:04'].includes(time[0].textContent));
+ assert.equal(time[1].textContent,'12:00');
+ assert.equal(bar.style.width,'20%');
+ states['timer.pause']={entity_id:'timer.pause',state:'idle',attributes:{}};
+ card.shadowRoot.querySelectorAll=()=>[];
+ card.hass={states};
+ assert.doesNotMatch(card.shadowRoot.innerHTML,/data-time="3"/);
+ assert.throws(()=>card.setConfig({items:[{type:'invalid'}]}),/unsupported item/);
+ console.log('OurRoom smoke tests passed.');
+ return 'OurRoom smoke tests passed.';
+})();
