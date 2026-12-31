@@ -2,7 +2,7 @@
 
 Eine modulare Lovelace-Raumkarte für Home Assistant. Keine zusätzliche Integration und keine Drittanbieter-Karte erforderlich.
 
-## Installation (Entwicklungsstand 0.1.0)
+## Installation (Entwicklungsstand 0.1.1)
 
 1. `ourroom.js` nach `/config/www/ourroom.js` kopieren.
 2. Unter Einstellungen → Dashboards → Ressourcen als JavaScript-Modul hinzufügen: `/local/ourroom.js`.
@@ -73,7 +73,7 @@ Alle Beispiel-Entitäten sind Platzhalter. Für die Spülmaschine müssen Status
 - Progress: HA-Timer mit finishes_at, numerischer Restwert, HH:MM:SS oder ISO-Zeitstempel. `remaining_attribute` liest alternativ ein Attribut, `unit` seconds/minutes/hours für Zahlen, `duration` in Sekunden zeigt einen Restzeitbalken.
 - Sensor: `unit` überschreibt die Einheit, sonst wird die Einheit der Entität verwendet.
 
-Der integrierte Editor kann Raumdaten, Lichtliste und Elemente einschließlich Sichtbarkeitsregeln bearbeiten. Erweiterte Aktionsdaten und Zustandsbeschriftungen sind per YAML konfigurierbar.
+Der integrierte Editor kann Raumdaten, Lichtliste und Elemente einschließlich Sichtbarkeitsregeln bearbeiten. Die Entitätssuche findet Entitäts-IDs und Anzeigenamen, unterscheidet fehlende von vorübergehend nicht verfügbaren Entitäten und bietet eine Mehrfachauswahl für Lichter und Switches. Neue ungültige IDs werden nicht übernommen; bestehende Entitäten mit Zustand unavailable bleiben konfigurierbar. Erweiterte Aktionsdaten und Zustandsbeschriftungen sind per YAML konfigurierbar.
 
 ## Entwicklungsstand
 
