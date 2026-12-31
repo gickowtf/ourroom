@@ -2,7 +2,7 @@
 
 Eine modulare Lovelace-Raumkarte für Home Assistant. Keine zusätzliche Integration und keine Drittanbieter-Karte erforderlich.
 
-## Installation (Entwicklungsstand 0.1.2)
+## Installation (Entwicklungsstand 0.1.3)
 
 1. `ourroom.js` nach `/config/www/ourroom.js` kopieren.
 2. Unter Einstellungen → Dashboards → Ressourcen als JavaScript-Modul hinzufügen: `/local/ourroom.js`.
@@ -82,3 +82,36 @@ Erster Prototyp. Automatische RAUM-/Bereichserkennung steht noch aus. Timer, Ger
 ## Tests
 
 `node tests/smoke.cjs` prüft die zentrale Logik mit simulierten HA-Zuständen und Service-Aufrufen. Ein Live-Test in Home Assistant ist zusätzlich erforderlich.
+
+## Zustandsfarben und Symbolbuttons (0.1.3)
+
+Im Editor unter **Farben je Zustand** die Farben für on/off wählen oder die Rot-Grün-Vorgabe übernehmen. Weitere Rohzustände lassen sich per YAML ergänzen. Ohne passende Regel gilt die normale Iconfarbe. Die Beschriftung von Fenster- und Türkontakten ergibt sich aus der Geräteklasse oder aus `state_labels`.
+
+```yaml
+type: custom:ourroom-card
+name: Küche
+compact: true
+lights: [light.kitchen]
+light_icon_only: true
+items:
+  - type: sensor
+    entity: binary_sensor.kitchen_window
+    icon: mdi:window-closed
+    state_colors:
+      "on": "#dc2626"
+      "off": "#16a34a"
+  - type: action
+    name: 7 Min. Ruhe
+    icon: mdi:timer-outline
+    icon_only: true
+    service: script.turn_on
+    entity: script.kitchen_pause
+  - type: action
+    name: Pause beenden
+    icon: mdi:timer-off-outline
+    icon_only: true
+    service: timer.cancel
+    entity: timer.kitchen_pause
+```
+
+Der Lichtbutton und einzelne Aktionen lassen sich unabhängig auf Symbolansicht umstellen. Der Name bleibt als Tooltip und für Screenreader erhalten. Drei Symbolbuttons benötigen mindestens 148 px Innenbreite (3 × 44 px plus zwei Abstände). Bei weniger Platz brechen die Buttons um.
