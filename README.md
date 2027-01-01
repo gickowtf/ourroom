@@ -2,7 +2,7 @@
 
 Eine modulare Lovelace-Raumkarte für Home Assistant. Keine zusätzliche Integration und keine Drittanbieter-Karte erforderlich.
 
-## Installation (Entwicklungsstand 0.1.13)
+## Installation (Entwicklungsstand 0.1.14)
 
 1. `ourroom.js` nach `/config/www/ourroom.js` kopieren.
 2. Unter Einstellungen → Dashboards → Ressourcen als JavaScript-Modul hinzufügen: `/local/ourroom.js`.
@@ -329,3 +329,25 @@ items:
 **Mehrere Balken am Kartenrand → Untereinander** setzt `progress_bars: stacked` auf Kartenebene. Die Reihenfolge folgt den sichtbaren Elementen. Mit `split` liegen die Balken nebeneinander.
 
 Wer die verbleibende Zeit als Text bevorzugt, trägt bei `entity` den Restzeitsensor und bei `unit` dessen Zeiteinheit ein. Ein optionaler `progress_entity` liefert dann unabhängig davon den Prozentwert für den Balken und hat Vorrang vor `duration`.
+
+## Lichtstatus ohne Lichtbutton (0.1.14)
+
+Im Editor **Lichtbutton anzeigen** deaktivieren oder auf Kartenebene `show_light_button: false` setzen. Das Raumicon und die Anzahl eingeschalteter Lichter richten sich weiterhin nach `lights`. Eigene Aktionen bleiben sichtbar. Standardmäßig ist der Lichtbutton aktiviert.
+
+```yaml
+type: custom:ourroom-card
+name: Flur
+lights:
+  - light.flur_spot_1
+  - light.flur_spot_2
+show_light_button: false
+items:
+  - type: action
+    name: 7 Minuten Licht
+    entity: timer.flur_licht
+    service: timer.start
+    data:
+      duration: "00:07:00"
+```
+
+Das Beispiel setzt eine Automation voraus, die beim Timerstart das Licht einschaltet.
