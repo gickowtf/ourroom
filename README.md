@@ -2,7 +2,7 @@
 
 Eine modulare Lovelace-Raumkarte für Home Assistant. Keine zusätzliche Integration und keine Drittanbieter-Karte erforderlich.
 
-## Installation (Entwicklungsstand 0.1.9)
+## Installation (Entwicklungsstand 0.1.10)
 
 1. `ourroom.js` nach `/config/www/ourroom.js` kopieren.
 2. Unter Einstellungen → Dashboards → Ressourcen als JavaScript-Modul hinzufügen: `/local/ourroom.js`.
@@ -212,3 +212,23 @@ Bei einem Sensor **Nur Symbol anzeigen** aktivieren oder `icon_only: true` setze
 OurRoom liest beim Klick einmalig die verfügbaren `light.*` mit Zustand `on` oder `off`. Die Bereichszuordnung der Entität hat Vorrang vor der des Geräts. Die Aktion und ihre Ziele bleiben unverändert. Bestehende Bedingungen werden ergänzt, bereits enthaltene Entitäten übersprungen. **Alle bisherigen Bedingungen ersetzen** entfernt auch manuell angelegte Bedingungen dieser Aktion, sofern passende Lampen gefunden wurden.
 
 Für eine Standardszene mit optionaler Zusatzlampe die Zusatzlampe bei der Aufnahme ausschalten und nur eingeschaltete Lichter mit UND übernehmen. Gruppen, deren Zustand von der Zusatzlampe abhängt, bei Bedarf aus den Bedingungen entfernen. Helligkeit und Lichtfarbe werden nicht erfasst.
+
+## Nur anzeigen, wenn … (0.1.10)
+
+Bei jedem Element eine optionale Entität für die Sichtbarkeit wählen. Danach Vergleich und Wert einstellen. Ohne ausgewählte Entität bleibt das Element sichtbar.
+
+```yaml
+- type: sensor
+  entity: sensor.badezimmer_luftfeuchtigkeit
+  visibility_entity: sensor.badezimmer_luftfeuchtigkeit
+  visibility_state: "<= 60"
+```
+
+Der Editor zeigt dafür „Kleiner oder gleich“ und den Wert 60 an. Beim Bearbeiten speichert er den Vergleich separat als `visibility_op: lte` mit `visibility_state: "60"`. Zahlen ohne Einheit eingeben. Punkt und Komma sind als Dezimalzeichen möglich.
+
+- `eq`, `ne`, `lt`, `lte`, `gt`, `gte` entsprechen `=`, `!=`, `<`, `<=`, `>`, `>=`. Die Kurzform im YAML immer in Anführungszeichen setzen und ohne `visibility_op` verwenden.
+- `between` prüft von `visibility_state` bis `visibility_max` einschließlich beider Grenzen.
+- `contains` sucht einen Teil des Zustandstexts.
+- `missing` erkennt fehlende Entitäten, `unknown` und `unavailable`. Diese Zustände erfüllen keine numerischen Vergleiche.
+
+Bisherige Zustände ohne Vergleich wie `active` werden weiterhin exakt verglichen. Ohne Wert gilt standardmäßig `"on"`.
