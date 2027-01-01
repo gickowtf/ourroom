@@ -79,6 +79,32 @@ contact.state='off';
 assert.match(refresh(),/color:#16a34a.*Geschlossen/);
 contact.state='unavailable';
 assert.doesNotMatch(refresh(),/Geschlossen|color:#16a34a/);
+assert.match(refresh(),/mdi:help-circle-outline/);
+for(const kind of ['window','door']){
+  contact.attributes.device_class=kind;
+  contact.state='on';
+  assert.ok(refresh().includes('mdi:'+kind+'-open'));
+  contact.state='off';
+  assert.ok(refresh().includes('mdi:'+kind+'-closed'));
+}
+classes.set('ha-state-icon',class {});
+const autoCard=new Card();
+autoCard.setConfig({items:['sensor','status','action','toggle','progress'].map(type=>({
+  type,entity:contact.entity_id,state_colors:{on:'red',off:'green'}
+})).concat([{type:'sensor',entity:contact.entity_id,icon:'mdi:star'}])});
+const nodes=Array.from({length:5},(_,i)=>({dataset:{autoIcon:String(i)}}));
+autoCard.shadowRoot.querySelectorAll=q=>q.startsWith('ha-state-icon')?nodes:[];
+for(const state of ['on','off','unavailable']){
+ const next={...contact,state};
+ const ha={states:{[contact.entity_id]:next}};
+ autoCard.hass=ha;
+ assert.equal(autoCard.shadowRoot.innerHTML.match(/<ha-state-icon /g).length,5);
+ assert.ok(autoCard.shadowRoot.innerHTML.includes('icon="mdi:star"'));
+ for(const node of nodes){assert.equal(node.stateObj,next);assert.equal(node.hass,ha)}
+ if(state==='on')assert.match(autoCard.shadowRoot.innerHTML,/data-auto-icon="0" style="color:red"/);
+ if(state==='off')assert.match(autoCard.shadowRoot.innerHTML,/data-auto-icon="0" style="color:green"/);
+}
+classes.delete('ha-state-icon');
 const colors=new Editor();
 colors._config={items:[{state_colors:{off:'green'}}]};
 colors.emit=()=>{};colors.render=()=>{};
