@@ -1,6 +1,6 @@
-/* OurRoom 0.1.7 — dependency-free Lovelace room card */
+/* OurRoom 0.1.8 — dependency-free Lovelace room card */
 (() => {
-  const VERSION = '0.1.7';
+  const VERSION = '0.1.8';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const iconColor = value => typeof value==='string' && /^(?:#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|[a-z]+)$/i.test(value.trim()) ? value.trim() : '';
   const list = value => Array.isArray(value) ? value : [];
@@ -166,7 +166,13 @@
       };
       const sensors=shown.filter(x=>x.item.type==='sensor').map(({item})=>{
         const s=entity(h,item.entity);
-        return '<span class="sensor" title="'+esc(title(h,item))+'">'+itemIcon(item,'mdi:gauge',stateColor(item,s))+esc(sensorText(item,s))+'</span>';
+        const symbol=itemIcon(item,'mdi:gauge',stateColor(item,s));
+        const text=sensorText(item,s);
+        if(item.icon_only===true){
+          const label=esc(title(h,item)+' – '+(available(s)?text:'Nicht verfügbar'));
+          return '<span class="sensor" role="img" aria-label="'+label+'" title="'+label+'">'+symbol+'</span>';
+        }
+        return '<span class="sensor" title="'+esc(title(h,item))+'">'+symbol+esc(text)+'</span>';
       }).join('');
       const button=(name,icon,color,only,attrs,item)=>{
         const label=esc(name);
@@ -546,7 +552,7 @@
         '<div class="color-field"><label>'+label+'<input type="color" data-key="'+key+'" value="'+esc(/^#[0-9a-f]{6}$/i.test(value||'')?value:fallback)+'"></label><span class="muted">'+(iconColor(value)?esc(value):'Standardfarbe')+'</span><button type="button" data-reset-color="'+key+'" '+(!iconColor(value)?'disabled':'')+'>Zurücksetzen</button></div>';
       const check=(key,value,label)=>'<label><span><input type="checkbox" data-key="'+key+'" '+(value===true?'checked':'')+'> '+label+'</span></label>';
       const options=i=>{
-        const actionOptions=i.type==='action'?check('icon_only',i.icon_only,'Nur Symbol anzeigen'):'';
+        const actionOptions=['sensor','action'].includes(i.type)?check('icon_only',i.icon_only,'Nur Symbol anzeigen'):'';
         if(i.type==='action'&&list(i.active_when).length)return actionOptions;
         if(i.type==='action'&&!i.entity)return actionOptions;
         const binary=/^(binary_sensor|input_boolean|light|switch|fan)\./.test(i.entity||'');
