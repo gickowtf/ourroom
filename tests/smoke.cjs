@@ -178,6 +178,44 @@ classes.delete('ha-state-icon');
  ed.update('visibility_op','missing',parent);
  assert.doesNotMatch(ed.shadowRoot.innerHTML,/data-key="visibility_state"/);
 }
+{
+ let pending;
+ context.setTimeout=(fn,ms)=>{assert.equal(ms,600);pending=fn;return 1};
+ context.clearTimeout=()=>{pending=null};
+ context.CustomEvent=class {constructor(type,options){this.type=type;Object.assign(this,options)}};
+ const events=[],services=[],timer=new Card(),key='timer.pause';
+ const item={type:'progress',entity:key,duration:480,hold_action:{action:'perform-action',perform_action:'timer.cancel',target:{entity_id:key}}};
+ timer.dispatchEvent=e=>events.push(e);
+ const b={dataset:{progress:'0'},setPointerCapture(){}};
+ timer.shadowRoot.querySelectorAll=q=>q==='button'?[b]:[];
+ timer.setConfig({items:[item]});
+ timer.hass={states:{[key]:{state:'active',attributes:{}}},callService:async(...a)=>services.push(a)};
+ assert.match(timer.shadowRoot.innerHTML,/data-progress="0"/);
+ const down={button:0,isPrimary:true,pointerId:3,clientX:42,clientY:45};
+ const click={detail:1,stopPropagation(){}};
+ b.onpointerdown(down);b.onpointerup({...down,type:'pointerup'});b.onclick(click);
+ assert.equal(pending,null);
+ assert.equal(events[0].type,'hass-more-info');
+ assert.equal(events[0].detail.entityId,key);
+ assert.ok(events[0].bubbles && events[0].composed);
+ b.onpointerdown(down);b.onpointermove({...down,clientY:75});b.onclick(click);
+ assert.equal(pending,null);
+ b.onpointerdown(down);b.onpointercancel({...down,type:'pointercancel'});b.onclick(click);
+ assert.equal(pending,null);
+ assert.equal(services.length,0);
+ b.onpointerdown(down);pending();b.onclick(click);
+ assert.equal(events.length,1);
+ assert.equal(JSON.stringify(services),JSON.stringify([['timer','cancel',{}, {entity_id:key}]]));
+ b.onpointerdown(down);timer.disconnectedCallback();assert.equal(pending,null);
+ const ed=new Editor();
+ ed._config={items:[{type:'progress',entity:key}]};ed._hass={states};
+ ed.shadowRoot.querySelector=()=>({}); ed.bindNavigation=()=>{};ed.emit=()=>{};
+ ed.render();
+ assert.match(ed.shadowRoot.innerHTML,/value="more-info" selected/);
+ ed.update('hold_action','timer.cancel',{dataset:{index:0}});
+ assert.equal(ed._config.items[0].hold_action.perform_action,'timer.cancel');
+ assert.match(ed.shadowRoot.innerHTML,/value="timer.cancel" selected/);
+}
 const symbols=new Card();
 symbols.setConfig({items:[
   {type:'sensor',name:'Fenster',entity:'binary_sensor.window',icon_only:true,state_colors:{on:'red',off:'green'}},
