@@ -2,7 +2,7 @@
 
 Eine modulare Lovelace-Raumkarte für Home Assistant. Keine zusätzliche Integration und keine Drittanbieter-Karte erforderlich.
 
-## Installation (Entwicklungsstand 0.1.7)
+## Installation (Entwicklungsstand 0.1.8)
 
 1. `ourroom.js` nach `/config/www/ourroom.js` kopieren.
 2. Unter Einstellungen → Dashboards → Ressourcen als JavaScript-Modul hinzufügen: `/local/ourroom.js`.
@@ -186,3 +186,18 @@ Nur aufgeführte Entitäten zählen für die Anzeige. Eine separate Tischlampe k
 Bei Sensoren, Statusanzeigen, Aktionen, Schaltern und Fortschrittsanzeigen mit Entität das Icon leer lassen oder **Entitätsicon verwenden** auswählen. OurRoom übergibt den aktuellen Zustand an Home Assistants `ha-state-icon`. Damit kann ein Fensterkontakt je nach Geräteklasse und Zustand das passende Symbol anzeigen. Bestehende Farbregeln gelten weiterhin.
 
 Ein selbst gewähltes Symbol in OurRoom hat Vorrang. Auch ein festes Icon an der Entität in Home Assistant kann den automatischen Wechsel verhindern. Falls das native Element fehlt, verwendet die Karte für Fenster und Türen lokale Ersatzsymbole.
+
+
+## Sensoren als Symbol (0.1.8)
+
+Bei einem Sensor **Nur Symbol anzeigen** aktivieren oder `icon_only: true` setzen. Der Wert bleibt im Tooltip und für Screenreader verfügbar. Andere Sensoren behalten ihre Werte. Das Icon leer lassen, damit Home Assistant das zum Zustand passende Symbol auswählt.
+
+```yaml
+- type: sensor
+  name: Küchenfenster
+  entity: binary_sensor.kitchen_window
+  icon_only: true
+  state_colors:
+    "on": "#dc2626"
+    "off": "#16a34a"
+```
