@@ -2,7 +2,7 @@
 
 Eine modulare Lovelace-Raumkarte für Home Assistant. Keine zusätzliche Integration und keine Drittanbieter-Karte erforderlich.
 
-## Installation (Entwicklungsstand 0.1.10)
+## Installation (Entwicklungsstand 0.1.11)
 
 1. `ourroom.js` nach `/config/www/ourroom.js` kopieren.
 2. Unter Einstellungen → Dashboards → Ressourcen als JavaScript-Modul hinzufügen: `/local/ourroom.js`.
@@ -232,3 +232,23 @@ Der Editor zeigt dafür „Kleiner oder gleich“ und den Wert 60 an. Beim Bearb
 - `missing` erkennt fehlende Entitäten, `unknown` und `unavailable`. Diese Zustände erfüllen keine numerischen Vergleiche.
 
 Bisherige Zustände ohne Vergleich wie `active` werden weiterhin exakt verglichen. Ohne Wert gilt standardmäßig `"on"`.
+
+## Fortschrittsanzeige bedienen (0.1.11)
+
+Tippen auf Zeile oder Balken öffnet standardmäßig den Home-Assistant-Dialog der Entität. Gedrückt halten hat standardmäßig keine Funktion. Im Editor lassen sich für beide Gesten „Keine Aktion“ und „Mehr Informationen“ auswählen. Bei Timern kann „Gedrückt halten“ zusätzlich nach 600 ms den aktiven oder pausierten Timer direkt abbrechen.
+
+```yaml
+- type: progress
+  name: Bewegungspause
+  entity: timer.bewegungspause
+  duration: 480
+  visibility_entity: timer.bewegungspause
+  visibility_state: active
+  tap_action:
+    action: more-info
+  hold_action:
+    action: perform-action
+    perform_action: timer.cancel
+```
+
+Der Abbruch gilt nur für die angezeigte Timer-Entität. Für die Bedienung ausschließlich über den Dialog die letzten drei Zeilen weglassen.
