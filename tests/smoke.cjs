@@ -105,6 +105,20 @@ for(const state of ['on','off','unavailable']){
  if(state==='off')assert.match(autoCard.shadowRoot.innerHTML,/data-auto-icon="0" style="color:green"/);
 }
 classes.delete('ha-state-icon');
+const symbols=new Card();
+symbols.setConfig({items:[
+  {type:'sensor',name:'Fenster',entity:'binary_sensor.window',icon_only:true,state_colors:{on:'red',off:'green'}},
+  {type:'sensor',entity:'sensor.temp'}
+]});
+for(const [state,icon,text,color] of [['on','window-open','Offen','red'],['off','window-closed','Geschlossen','green'],['unavailable','help-circle-outline','Nicht verfügbar',null]]){
+  symbols.hass={states:{...states,'binary_sensor.window':{entity_id:'binary_sensor.window',state,attributes:{device_class:'window'}}}};
+  const html=symbols.shadowRoot.innerHTML;
+  assert.ok(html.includes('aria-label="Fenster – '+text+'"'));
+  assert.ok(html.includes('mdi:'+icon));
+  assert.ok(!html.includes('</ha-icon>'+text));
+  if(color)assert.ok(html.includes('style="color:'+color+'"'));
+  assert.ok(html.includes('21.4 °C'));
+}
 const colors=new Editor();
 colors._config={items:[{state_colors:{off:'green'}}]};
 colors.emit=()=>{};colors.render=()=>{};
@@ -232,6 +246,7 @@ module.exports = (async()=>{
  ui.bindNavigation=()=>{};
  ui.render();
  assert.ok(ui.shadowRoot.innerHTML.includes('Farbregel hinzufügen'));
+ assert.ok(ui.shadowRoot.innerHTML.includes('Nur Symbol anzeigen'));
  assert.ok(!ui.shadowRoot.innerHTML.includes('Ein (on)'));
  ui._config.items[0].entity='binary_sensor.contact';
  ui.render();
