@@ -1,6 +1,6 @@
-/* OurRoom 0.1.5 — dependency-free Lovelace room card */
+/* OurRoom 0.1.6 — dependency-free Lovelace room card */
 (() => {
-  const VERSION = '0.1.5';
+  const VERSION = '0.1.6';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const iconColor = value => typeof value==='string' && /^(?:#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|[a-z]+)$/i.test(value.trim()) ? value.trim() : '';
   const list = value => Array.isArray(value) ? value : [];
@@ -54,6 +54,25 @@
       case 'between':return x>=y&&x<=numeric(rule.max);
       default:return false;
     }
+  }
+  function conditionMatches(h,rule){
+    if(!rule?.entity)return false;
+    const source=entity(h,rule.entity);
+    let sample=source;
+    if(rule.attribute){
+      const attrs=source?.attributes;
+      const value=available(source)&&attrs&&Object.hasOwn(attrs,rule.attribute)?attrs[rule.attribute]:null;
+      sample=value==null?undefined:{state:String(value)};
+    }
+    return matches({op:rule.op||'eq',value:rule.state??rule.value,max:rule.max},sample);
+  }
+  function actionColor(h,item){
+    const checks=list(item.active_when);
+    if(!checks.length)return stateColor(item,entity(h,item.entity));
+    const test=rule=>conditionMatches(h,rule);
+    const active=item.active_mode==='or'?checks.some(test):checks.every(test);
+    return active?(iconColor(item.active_color)||'#ff9800'):
+      (iconColor(item.inactive_color)||iconColor(item.icon_color)||'#808080');
   }
   function stateColor(item,s){
     for(const rule of list(item.color_rules)){
@@ -116,7 +135,7 @@
     static getStubConfig(){return {name:'Raum',icon:'mdi:home-outline',lights:[],items:[]}}
     render(){
       const c=this._config,h=this._hass;if(!c||!h)return;
-      const ids=[...c.lights,...c.items.flatMap(i=>[i.entity,i.visibility_entity])].filter(Boolean);
+      const ids=[...c.lights,...c.items.flatMap(i=>[i.entity,i.visibility_entity,...list(i.active_when).map(r=>r?.entity)])].filter(Boolean);
       const sig=JSON.stringify([c,ids.map(id=>h.states[id]),this._error]);
       if(sig===this._signature){this.tick();return}
       this._signature=sig;
@@ -135,7 +154,7 @@
       };
       const actions=shown.filter(x=>x.item.type==='action').map(({item,index})=>
         button(item.name||entity(h,item.entity)?.attributes?.friendly_name||item.entity||item.service||'Aktion',
-          item.icon||'mdi:gesture-tap-button',stateColor(item,entity(h,item.entity)),item.icon_only===true,
+          item.icon||'mdi:gesture-tap-button',actionColor(h,item),item.icon_only===true,
           'data-action="'+index+'"'+(!item.service?' disabled':''))).join('');
       const lightButton=c.lights.length?button(active?'Licht aus':'Licht an',active?'mdi:lightbulb-off':'mdi:lightbulb-on','',c.light_icon_only===true,'data-light'+(unknown&&!active?' disabled':'')):'';
       const rows=shown.filter(x=>['toggle','status','progress'].includes(x.item.type)).map(({item,index})=>{
@@ -269,7 +288,18 @@
       }).slice(0,30);
     }
     emit(){this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:{...this._config}},bubbles:true,composed:true}))}
+    writeCondition(parent,index,key,value,redraw=true){
+      const n=Number(parent.dataset.index),items=[...this._config.items];
+      const rules=[...list(items[n].active_when)];
+      if(!rules[index])return;
+      rules[index]={...rules[index],[key]:value};
+      if(key==='state')delete rules[index].value;
+      if(redraw)return this.update('active_when',rules,parent);
+      items[n]={...items[n],active_when:rules};
+      this._config={...this._config,items};this.emit();
+    }
     update(key,value,parent){
+      if(key.startsWith('check-'))return this.writeCondition(parent,Number(key.slice(6)),'entity',value);
       if(parent){
         const n=Number(parent.dataset.index),items=[...this._config.items];
         if(key.startsWith('state_colors.')){
@@ -280,6 +310,10 @@
         items[n]={...items[n],[key]:value};this._config={...this._config,items};
       }else this._config={...this._config,[key]:value};
       this.emit();this.render();
+      if(parent&&key.startsWith('active_')){
+        const panel=this.shadowRoot.querySelector('[data-index="'+parent.dataset.index+'"] .conditions');
+        if(panel)panel.open=true;
+      }
       if(['state_colors','color_rules'].includes(key)&&parent){
         const panel=this.shadowRoot.querySelector('[data-index="'+parent.dataset.index+'"] details');
         if(panel)panel.open=true;
@@ -489,6 +523,7 @@
       const check=(key,value,label)=>'<label><span><input type="checkbox" data-key="'+key+'" '+(value===true?'checked':'')+'> '+label+'</span></label>';
       const options=i=>{
         const actionOptions=i.type==='action'?check('icon_only',i.icon_only,'Nur Symbol anzeigen'):'';
+        if(i.type==='action'&&list(i.active_when).length)return actionOptions;
         if(i.type==='action'&&!i.entity)return actionOptions;
         const binary=/^(binary_sensor|input_boolean|light|switch|fan)\./.test(i.entity||'');
         const state=entity(this._hass,i.entity);
@@ -522,7 +557,49 @@
         const id='picker-'+pickerIndex++;
         return '<div class="picker" data-picker="'+key+'"><label for="'+id+'">'+esc(label)+'</label><input id="'+id+'" class="entity-search" type="search" autocomplete="off" placeholder="Name oder Entitäts-ID suchen…" value="'+esc(value??'')+'" aria-describedby="'+id+'-status" aria-expanded="false"><div id="'+id+'-status" class="validation" aria-live="polite"></div><div class="results"></div></div>';
       };
-      this.shadowRoot.innerHTML='<style>:host{display:block}label{display:grid;gap:4px;font-size:13px}input,select,textarea,button{box-sizing:border-box;font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:10px;width:100%}input[type=checkbox]{width:auto}button{cursor:pointer}section{display:grid;gap:10px;border:1px solid var(--divider-color);border-radius:10px;padding:12px;margin:9px 0}.line{display:flex;gap:6px;align-items:center}.line button{width:auto}.muted{color:var(--secondary-text-color);font-size:12px}.picker{display:grid;gap:4px}.validation{font-size:11px;min-height:14px;color:var(--secondary-text-color)}.validation[data-status=error],.chip[data-status=error]{color:var(--error-color,#db4437)}.validation[data-status=warning],.chip[data-status=warning]{color:var(--warning-color,#e4a11b)}.validation[data-status=ok]{color:var(--success-color,#169b62)}input[aria-invalid=true]{border-color:var(--error-color,#db4437)}.results{display:none;max-height:230px;overflow:auto;border:1px solid var(--divider-color);border-radius:8px}.picker.open .results{display:grid}.result{border:0;border-bottom:1px solid var(--divider-color);border-radius:0;text-align:left;display:grid;gap:3px;min-height:48px}.result:hover,.result:focus-visible{background:var(--secondary-background-color)}.result-name{font-weight:550;font-size:13px}.result-id,.empty{color:var(--secondary-text-color);font-size:11px;overflow-wrap:anywhere}.empty{padding:10px}.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{display:flex;align-items:center;gap:5px;border:1px solid var(--divider-color);padding:3px 4px 3px 8px;border-radius:20px;font-size:12px;max-width:100%;overflow-wrap:anywhere}.chip button{border:0;width:30px;padding:5px;border-radius:50%}ha-icon-picker{display:block;width:100%}.icon-fallback{display:flex;align-items:center;gap:8px}.icon-fallback ha-icon{flex:none}.nav .results:not([hidden]){display:grid}.rule{display:flex;gap:5px;margin:8px 0;align-items:center;flex-wrap:wrap}.rule select{flex:2 1 124px}.rule input{flex:1 1 56px;min-width:0}.rule input[type=color]{height:40px;padding:3px;flex:0 0 42px}.rule button{width:38px}summary{cursor:pointer}.color-field{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.color-field input[type=color]{height:40px;width:62px;padding:4px;cursor:pointer}.color-field button{width:auto}.color-field button:disabled{opacity:.5}.color-field .muted{align-self:center}</style><datalist id="ourroom-icons">'+commonIcons.map(i=>'<option value="mdi:'+i+'"></option>').join('')+'</datalist><section>'+field('name','Raumname',c.name)+iconField(c.icon)+colorField(c.icon_color)+('<div class="nav"><label>Dashboard-Pfad (optional)<input type="search" autocomplete="off" placeholder="Dashboard, Ansicht oder Pfad" value="'+esc(c.navigation_path)+'"></label><div class="results" hidden></div></div>')+'<div class="chips">'+list(c.lights).map(id=>'<span class="chip" data-light-chip="'+esc(id)+'"><span class="chip-label">'+esc(id)+'</span><button type="button" data-remove-light="'+esc(id)+'" aria-label="'+esc(id)+' entfernen">×</button></span>').join('')+'</div>'+picker('lights','Licht / Switch hinzufügen')+check('light_icon_only',c.light_icon_only,'Lichtbutton nur als Symbol')+'<label><span><input type="checkbox" data-key="compact" '+(c.compact?'checked':'')+'> Kompakt</span></label></section><strong>Elemente</strong>'+list(c.items).map((i,n)=>'<section data-index="'+n+'"><div class="line"><strong>'+esc(i.name||i.type)+'</strong><button data-move="-1">↑</button><button data-move="1">↓</button><button data-delete>Entfernen</button></div><label>Typ<select data-key="type">'+['sensor','action','toggle','status','progress'].map(t=>'<option '+(i.type===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+field('name','Name',i.name)+picker('entity','Entität',i.entity)+iconField(i.icon)+colorField(i.icon_color)+options(i)+(i.type==='action'?serviceField(i.service):'')+(i.type==='progress'?field('remaining_attribute','Restzeit-Attribut (optional)',i.remaining_attribute)+field('duration','Gesamtdauer in Sekunden (optional)',i.duration)+'<label>Einheit der Restzeit<select data-key="unit">'+['seconds','minutes','hours'].map(v=>'<option '+((i.unit||'seconds')===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>':'')+(i.type==='sensor'?field('unit','Einheit (optional)',i.unit):'')+picker('visibility_entity','Nur anzeigen wenn Entität (optional)',i.visibility_entity)+field('visibility_state','… Zustand entspricht',i.visibility_state??'on')+'</section>').join('')+'<button data-add>+ Element hinzufügen</button><p class="muted">Erweiterte Aktionsdaten und Zustandsbezeichnungen sind im YAML-Editor konfigurierbar.</p>';
+      const conditions=i=>{
+        const rules=list(i.active_when);
+        const rows=rules.map((r,k)=>{
+          const attrs=Object.keys(entity(this._hass,r.entity)?.attributes||{});
+          const op=r.op||'eq';
+          return `<section data-check="${k}">
+            ${picker('check-'+k,'Entität für die Anzeige',r.entity)}
+            <label>Attribut<select data-condition="attribute">
+              <option value="">Zustand der Entität</option>
+              ${[...new Set([...attrs,r.attribute].filter(Boolean))].map(a=>'<option '+(a===r.attribute?'selected':'')+' value="'+esc(a)+'">'+esc(a)+'</option>').join('')}
+            </select></label>
+            <label>Vergleich<select data-condition="op">
+              ${Object.entries(operators).map(([v,t])=>'<option value="'+v+'" '+(op===v?'selected':'')+'>'+t+'</option>').join('')}
+            </select></label>
+            ${op==='missing'?'':'<label>Wert<input data-condition="state" value="'+esc(r.state??r.value)+'"></label>'}
+            ${op==='between'?'<label>Bis einschließlich<input data-condition="max" value="'+esc(r.max)+'"></label>':''}
+            <button type="button" data-remove-check>Bedingung entfernen</button>
+          </section>`;
+        }).join('');
+        return `<details class="conditions"><summary>Eigene Statuslogik (${rules.length})</summary>
+          <p class="muted">Nur die Iconfarbe hängt von diesen Bedingungen ab. Das Schaltziel bleibt gleich.</p>
+          ${rules.length?`<label>Aktiv, wenn<select data-key="active_mode">
+            <option value="and">Alle Bedingungen erfüllt sind (UND)</option>
+            <option value="or" ${i.active_mode==='or'?'selected':''}>Mindestens eine erfüllt ist (ODER)</option>
+          </select></label>
+          ${colorField(i.active_color||'#ff9800','active_color','Aktiv','#ff9800')}
+          ${colorField(i.inactive_color||i.icon_color||'#808080','inactive_color','Inaktiv','#808080')}`:''}
+          ${rows}<button type="button" data-add-check>+ Bedingung hinzufügen</button></details>`;
+      };
+      this.shadowRoot.innerHTML='<style>:host{display:block}label{display:grid;gap:4px;font-size:13px}input,select,textarea,button{box-sizing:border-box;font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:10px;width:100%}input[type=checkbox]{width:auto}button{cursor:pointer}section{display:grid;gap:10px;border:1px solid var(--divider-color);border-radius:10px;padding:12px;margin:9px 0}.line{display:flex;gap:6px;align-items:center}.line button{width:auto}.muted{color:var(--secondary-text-color);font-size:12px}.picker{display:grid;gap:4px}.validation{font-size:11px;min-height:14px;color:var(--secondary-text-color)}.validation[data-status=error],.chip[data-status=error]{color:var(--error-color,#db4437)}.validation[data-status=warning],.chip[data-status=warning]{color:var(--warning-color,#e4a11b)}.validation[data-status=ok]{color:var(--success-color,#169b62)}input[aria-invalid=true]{border-color:var(--error-color,#db4437)}.results{display:none;max-height:230px;overflow:auto;border:1px solid var(--divider-color);border-radius:8px}.picker.open .results{display:grid}.result{border:0;border-bottom:1px solid var(--divider-color);border-radius:0;text-align:left;display:grid;gap:3px;min-height:48px}.result:hover,.result:focus-visible{background:var(--secondary-background-color)}.result-name{font-weight:550;font-size:13px}.result-id,.empty{color:var(--secondary-text-color);font-size:11px;overflow-wrap:anywhere}.empty{padding:10px}.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{display:flex;align-items:center;gap:5px;border:1px solid var(--divider-color);padding:3px 4px 3px 8px;border-radius:20px;font-size:12px;max-width:100%;overflow-wrap:anywhere}.chip button{border:0;width:30px;padding:5px;border-radius:50%}ha-icon-picker{display:block;width:100%}.icon-fallback{display:flex;align-items:center;gap:8px}.icon-fallback ha-icon{flex:none}.nav .results:not([hidden]){display:grid}.rule{display:flex;gap:5px;margin:8px 0;align-items:center;flex-wrap:wrap}.rule select{flex:2 1 124px}.rule input{flex:1 1 56px;min-width:0}.rule input[type=color]{height:40px;padding:3px;flex:0 0 42px}.rule button{width:38px}summary{cursor:pointer}.color-field{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.color-field input[type=color]{height:40px;width:62px;padding:4px;cursor:pointer}.color-field button{width:auto}.color-field button:disabled{opacity:.5}.color-field .muted{align-self:center}</style><datalist id="ourroom-icons">'+commonIcons.map(i=>'<option value="mdi:'+i+'"></option>').join('')+'</datalist><section>'+field('name','Raumname',c.name)+iconField(c.icon)+colorField(c.icon_color)+('<div class="nav"><label>Dashboard-Pfad (optional)<input type="search" autocomplete="off" placeholder="Dashboard, Ansicht oder Pfad" value="'+esc(c.navigation_path)+'"></label><div class="results" hidden></div></div>')+'<div class="chips">'+list(c.lights).map(id=>'<span class="chip" data-light-chip="'+esc(id)+'"><span class="chip-label">'+esc(id)+'</span><button type="button" data-remove-light="'+esc(id)+'" aria-label="'+esc(id)+' entfernen">×</button></span>').join('')+'</div>'+picker('lights','Licht / Switch hinzufügen')+check('light_icon_only',c.light_icon_only,'Lichtbutton nur als Symbol')+'<label><span><input type="checkbox" data-key="compact" '+(c.compact?'checked':'')+'> Kompakt</span></label></section><strong>Elemente</strong>'+list(c.items).map((i,n)=>'<section data-index="'+n+'"><div class="line"><strong>'+esc(i.name||i.type)+'</strong><button data-move="-1">↑</button><button data-move="1">↓</button><button data-delete>Entfernen</button></div><label>Typ<select data-key="type">'+['sensor','action','toggle','status','progress'].map(t=>'<option '+(i.type===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+field('name','Name',i.name)+picker('entity','Entität',i.entity)+iconField(i.icon)+colorField(i.icon_color)+options(i)+(i.type==='action'?serviceField(i.service)+conditions(i):'')+(i.type==='progress'?field('remaining_attribute','Restzeit-Attribut (optional)',i.remaining_attribute)+field('duration','Gesamtdauer in Sekunden (optional)',i.duration)+'<label>Einheit der Restzeit<select data-key="unit">'+['seconds','minutes','hours'].map(v=>'<option '+((i.unit||'seconds')===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>':'')+(i.type==='sensor'?field('unit','Einheit (optional)',i.unit):'')+picker('visibility_entity','Nur anzeigen wenn Entität (optional)',i.visibility_entity)+field('visibility_state','… Zustand entspricht',i.visibility_state??'on')+'</section>').join('')+'<button data-add>+ Element hinzufügen</button><p class="muted">Erweiterte Aktionsdaten und Zustandsbezeichnungen sind im YAML-Editor konfigurierbar.</p>';
+      for(const area of this.shadowRoot.querySelectorAll('.conditions')){
+        const parent=area.closest('[data-index]');
+        const rules=()=>list(this._config.items[Number(parent.dataset.index)].active_when);
+        area.querySelector('[data-add-check]').onclick=()=>this.update('active_when',[...rules(),{entity:'',op:'eq',state:'on'}],parent);
+        for(const row of area.querySelectorAll('[data-check]')){
+          const k=Number(row.dataset.check);
+          row.querySelector('[data-remove-check]').onclick=()=>this.update('active_when',rules().filter((_,j)=>j!==k),parent);
+          for(const input of row.querySelectorAll('[data-condition]')){
+            const redraw=input.tagName==='SELECT';
+            input[redraw?'onchange':'oninput']=()=>this.writeCondition(parent,k,input.dataset.condition,input.value,redraw);
+          }
+        }
+      }
       this.bindRules();this.bindNavigation();this.bindServices();
       this.refreshPickers();
       for(const input of this.shadowRoot.querySelectorAll('[data-icon-manual]')){
@@ -547,7 +624,8 @@
           // Commit exact existing IDs, or an intentional clear. Invalid drafts
           // remain visibly marked but never replace the last saved value.
           const k=widget.dataset.picker, parent=widget.closest('[data-index]');
-          const old=parent?this._config.items[Number(parent.dataset.index)]?.[k]||'':'';
+          const current=parent?this._config.items[Number(parent.dataset.index)]:null;
+          const old=(k.startsWith('check-')?current?.active_when?.[Number(k.slice(6))]?.entity:current?.[k])||'';
           if(k!=='lights'&&input.value.trim()!==old)this.selectEntity(widget,input.value.trim());
           else this.showValidation(widget,input.value);
         };
