@@ -105,6 +105,49 @@ for(const state of ['on','off','unavailable']){
  if(state==='off')assert.match(autoCard.shadowRoot.innerHTML,/data-auto-icon="0" style="color:green"/);
 }
 classes.delete('ha-state-icon');
+{
+ const capture=new Editor();
+ const h=capture._hass={areas:{office:{area_id:'office',name:'Büro & Co'}},
+  devices:{desk:{area_id:'office'}},entities:{},states:{}};
+ for(const [id,state,area_id] of [['desk','on',null],['extra','off','office'],['missing','unknown','office'],['lost','unavailable','office'],['other','on','hall']]){
+   h.entities['light.'+id]={area_id,device_id:'desk'};
+   h.states['light.'+id]={state};
+ }
+ h.entities['switch.desk']={area_id:'office'};
+ h.states['switch.desk']={state:'on'};
+ const ids=mode=>Array.from(capture.roomLights('office',mode),x=>x.entity);
+ assert.deepEqual(ids('on'),['light.desk']);
+ assert.deepEqual(ids('off'),['light.extra']);
+ assert.deepEqual(ids('all'),['light.desk','light.extra']);
+ const old=[{entity:'sensor.temp',op:'gt',state:'20'},{entity:'light.extra',state:'on'}];
+ capture._config={items:[{type:'action',entity:'scene.office',active_when:old}]};
+ let emits=0;
+ capture.emit=()=>emits++;
+ capture.render=()=>{};
+ const room={value:''},mode={value:'all'},replace={},report={},button={};
+ const elements={'[data-room]':room,'[data-light-filter]':mode,'[data-replace]':replace,'[data-report]':report,button};
+ const box={open:true,querySelector:k=>elements[k]};
+ capture.bindRoomCapture(box,{dataset:{index:0}});
+ box.ontoggle();
+ assert.match(room.innerHTML,/Büro &amp; Co/);
+ assert.ok(button.disabled);
+ room.value='office';room.onchange();
+ assert.match(report.textContent,/light.desk/);
+ button.onclick();
+ const item=()=>capture._config.items[0];
+ assert.equal(item().active_when.length,3);
+ assert.equal(item().active_when[1].state,'on');
+ button.onclick();
+ assert.equal(emits,1);
+ replace.checked=true;mode.value='off';mode.onchange();
+ h.states['light.extra'].state='unavailable';
+ button.onclick();
+ assert.equal(emits,1);
+ mode.value='on';mode.onchange();button.onclick();
+ assert.equal(emits,2);
+ assert.equal(item().entity,'scene.office');
+ assert.equal(JSON.stringify(item().active_when),'[{"entity":"light.desk","state":"on"}]');
+}
 const symbols=new Card();
 symbols.setConfig({items:[
   {type:'sensor',name:'Fenster',entity:'binary_sensor.window',icon_only:true,state_colors:{on:'red',off:'green'}},
