@@ -2,7 +2,7 @@
 
 Eine modulare Lovelace-Raumkarte für Home Assistant. Keine zusätzliche Integration und keine Drittanbieter-Karte erforderlich.
 
-## Installation (Entwicklungsstand 0.1.8)
+## Installation (Entwicklungsstand 0.1.9)
 
 1. `ourroom.js` nach `/config/www/ourroom.js` kopieren.
 2. Unter Einstellungen → Dashboards → Ressourcen als JavaScript-Modul hinzufügen: `/local/ourroom.js`.
@@ -201,3 +201,14 @@ Bei einem Sensor **Nur Symbol anzeigen** aktivieren oder `icon_only: true` setze
     "on": "#dc2626"
     "off": "#16a34a"
 ```
+
+## Lichtzustände als Bedingungen übernehmen (0.1.9)
+
+1. Gewünschte Szene in Home Assistant aktivieren und warten, bis die Lampen geschaltet haben.
+2. In der Aktion unter **Eigene Statuslogik → Aktuellen Raumzustand übernehmen** den Bereich wählen.
+3. **Nur eingeschaltete Lichter** (Vorgabe), **Nur ausgeschaltete Lichter** oder **Alle Lichter** wählen. Die Vorschau zeigt die neuen Bedingungen.
+4. **Als Bedingungen übernehmen** anklicken, die UND-/ODER-Auswahl prüfen und die Karte speichern.
+
+OurRoom liest beim Klick einmalig die verfügbaren `light.*` mit Zustand `on` oder `off`. Die Bereichszuordnung der Entität hat Vorrang vor der des Geräts. Die Aktion und ihre Ziele bleiben unverändert. Bestehende Bedingungen werden ergänzt, bereits enthaltene Entitäten übersprungen. **Alle bisherigen Bedingungen ersetzen** entfernt auch manuell angelegte Bedingungen dieser Aktion, sofern passende Lampen gefunden wurden.
+
+Für eine Standardszene mit optionaler Zusatzlampe die Zusatzlampe bei der Aufnahme ausschalten und nur eingeschaltete Lichter mit UND übernehmen. Gruppen, deren Zustand von der Zusatzlampe abhängt, bei Bedarf aus den Bedingungen entfernen. Helligkeit und Lichtfarbe werden nicht erfasst.
