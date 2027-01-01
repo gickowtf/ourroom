@@ -148,6 +148,36 @@ classes.delete('ha-state-icon');
  assert.equal(item().entity,'scene.office');
  assert.equal(JSON.stringify(item().active_when),'[{"entity":"light.desk","state":"on"}]');
 }
+{
+ const v=new Card(),id='sensor.humidity';
+ const base={type:'sensor',name:'Badfeuchte',entity:id,visibility_entity:id,visibility_state:'<= 60'};
+ const show=(state,extra={})=>{
+   v.setConfig({items:[{...base,...extra}]});
+   v.hass={states:{[id]:{entity_id:id,state,attributes:{unit_of_measurement:'%'}}}};
+   return v.shadowRoot.innerHTML.includes('title="Badfeuchte"');
+ };
+ for(const state of ['9','59.9','60','60.0'])assert.ok(show(state),state);
+ for(const state of ['60.1','100','unknown','unavailable','abc'])assert.ok(!show(state),state);
+ for(const [op,state,result] of [['eq','60.0',true],['ne','61',true],['lt','60',false],['lte','60',true],['gt','60',false],['gte','60',true],['between','70',true],['between','71',false],['contains','160',true],['missing','unknown',true],['missing','60',false]])
+   assert.equal(show(state,{visibility_op:op,visibility_state:'60',visibility_max:70}),result,op);
+ assert.ok(show('61',{visibility_state:'>60,5'}));
+ assert.ok(show('unavailable',{visibility_state:'unavailable'}));
+ assert.ok(show('on',{visibility_state:undefined}));
+ assert.ok(show('85',{visibility_entity:''}));
+ const ed=new Editor();
+ ed._config={items:[base]}; ed._hass={states};
+ ed.shadowRoot.querySelector=()=>({}); ed.bindNavigation=()=>{}; ed.emit=()=>{};
+ ed.render();
+ assert.match(ed.shadowRoot.innerHTML,/value="lte" selected>Kleiner oder gleich/);
+ assert.match(ed.shadowRoot.innerHTML,/data-key="visibility_state" value="60"/);
+ const parent={dataset:{index:0}};
+ ed.update('visibility_state','65',parent);
+ assert.equal(ed._config.items[0].visibility_op,'lte');
+ ed.update('visibility_op','between',parent);
+ assert.match(ed.shadowRoot.innerHTML,/data-key="visibility_max"/);
+ ed.update('visibility_op','missing',parent);
+ assert.doesNotMatch(ed.shadowRoot.innerHTML,/data-key="visibility_state"/);
+}
 const symbols=new Card();
 symbols.setConfig({items:[
   {type:'sensor',name:'Fenster',entity:'binary_sensor.window',icon_only:true,state_colors:{on:'red',off:'green'}},
