@@ -107,6 +107,32 @@ assert.doesNotMatch(card.shadowRoot.innerHTML,/data-time="3"/);
 assert.match(card.shadowRoot.innerHTML,/Nicht verfügbar/);
 const button=(key,value='')=>({hasAttribute:name=>name===key,dataset:{[key.replace('data-','')]:value}});
 module.exports = (async()=>{
+ const dining=new Card(),serviceCalls=[];
+ const lamp='light.dining_table';
+ const lampItem={type:'action',name:'',entity:lamp,icon_only:true,icon:'mdi:ceiling-light',
+   service:'light.toggle',state_colors:{on:'#ffb300',off:'#808080'}};
+ const updateLamp=state=>{dining.hass={states:{...states,[lamp]:{state,attributes:{friendly_name:'Esstisch'}}},
+   callService:async(...args)=>serviceCalls.push(args)};return dining.shadowRoot.innerHTML};
+ dining.setConfig({lights:['light.kitchen'],items:[lampItem]});
+ assert.match(updateLamp('off'),/mdi:ceiling-light" style="color:#808080"/);
+ await dining.run(button('data-action','0'));
+ assert.deepEqual(JSON.parse(JSON.stringify(serviceCalls)),[['light','toggle',{},{entity_id:lamp}]]);
+ assert.match(updateLamp('on'),/mdi:ceiling-light" style="color:#ffb300"/);
+ assert.doesNotMatch(updateLamp('unavailable'),/color:#ffb300|color:#808080/);
+ const pickerEditor=new Editor();
+ pickerEditor._hass={states,services:{switch:{toggle:{}},light:{turn_on:{},toggle:{name:'Toggle'}},script:{kitchen:{name:'Küchenpause'}}}};
+ assert.equal(pickerEditor.serviceOptions(lamp,'')[0].value,'light.toggle');
+ assert.equal(pickerEditor.serviceOptions(lamp,'Umschalten')[0].value,'light.toggle');
+ assert.equal(pickerEditor.serviceOptions(lamp,'küchenpause')[0].value,'script.kitchen');
+ assert.equal(pickerEditor.serviceOptions(lamp,'light.turn_on').length,1);
+ pickerEditor._config={items:[lampItem]};
+ pickerEditor.shadowRoot.querySelector=()=>({});
+ pickerEditor.bindNavigation=()=>{};
+ pickerEditor.render();
+ assert.match(pickerEditor.shadowRoot.innerHTML,/data-service-picker/);
+ assert.match(pickerEditor.shadowRoot.innerHTML,/Ein .on./);
+ assert.match(pickerEditor.shadowRoot.innerHTML,/Nur Symbol anzeigen/);
+
  const paths=new Editor();
  paths._hass={panels:{lovelace:{component_name:'lovelace',title:'Home'}},callWS:async q=>{
    if(q.type==='lovelace/dashboards/list')return [{url_path:'tablet-home',title:'Tablet'}];
