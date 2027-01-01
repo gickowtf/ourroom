@@ -2,7 +2,7 @@
 
 Eine modulare Lovelace-Raumkarte für Home Assistant. Keine zusätzliche Integration und keine Drittanbieter-Karte erforderlich.
 
-## Installation (Entwicklungsstand 0.1.5)
+## Installation (Entwicklungsstand 0.1.6)
 
 1. `ourroom.js` nach `/config/www/ourroom.js` kopieren.
 2. Unter Einstellungen → Dashboards → Ressourcen als JavaScript-Modul hinzufügen: `/local/ourroom.js`.
@@ -151,3 +151,33 @@ Bei Aktionen mit Entität bestimmt deren aktueller Zustand die Iconfarbe. Die gl
 ```
 
 Die Aktionssuche verwendet die in Home Assistant verfügbaren Dienste. Suche nach ID, Anzeigename oder Begriffen wie „Umschalten“. Passende Dienste der gewählten Entität erscheinen zuerst. Der Picker prüft keine gerätespezifischen Fähigkeiten. Komplexe Ziele und Aktionsdaten bleiben per YAML konfigurierbar.
+
+## Eigene Statuslogik für Aktionen (0.1.6)
+
+Im Editor unter **Eigene Statuslogik** Bedingungen hinzufügen, Entität suchen und optional ein Attribut wählen. Der Button bewertet den aktuellen Zustand bei jeder relevanten Änderung, unabhängig vom letzten Aufruf der Szene. Die Bedingungen verändern weder die Aktion noch den Inhalt der Szene.
+
+```yaml
+- type: action
+  name: Standard
+  icon: mdi:sofa
+  icon_only: true
+  entity: scene.living_room_standard
+  service: scene.turn_on
+  active_color: "#ff9800"
+  inactive_color: "#808080"
+  active_mode: and
+  active_when:
+    - entity: light.ceiling
+      state: "on"
+    - entity: light.indirect
+      state: "on"
+    - entity: light.indirect
+      attribute: brightness
+      op: between
+      value: 100
+      max: 150
+```
+
+Nur aufgeführte Entitäten zählen für die Anzeige. Eine separate Tischlampe kann also beliebig geschaltet werden. Soll sie beim Aktivieren der Szene ebenfalls unverändert bleiben, muss sie aus der Szene selbst entfernt sein.
+
+`and` verlangt alle Bedingungen, `or` mindestens eine. Die Vergleichsoperatoren entsprechen den Farbregeln, voreingestellt ist `eq`. Für den Vergleichswert funktionieren `state` oder `value`. Fehlende Entitäten und Attribute erfüllen nur `missing`. Ohne Bedingungen greifen die bisherigen Farbregeln wieder.
