@@ -288,6 +288,32 @@ classes.delete('ha-state-icon');
  ed.update('unit','minutes',{dataset:{index:0}});
  assert.match(ed.shadowRoot.innerHTML,/data-picker="progress_entity"/);
 }
+{
+ const room=new Card(),lights=['light.a','light.b','light.c'];
+ const config={lights,show_light_button:false,items:[{type:'action',entity:'timer.pause',service:'timer.start',name:'7 Minuten Licht'}]};
+ room.setConfig(config);
+ for(const count of [3,1,0]){
+   room.hass={states:Object.fromEntries(lights.map((id,i)=>[id,{state:i<count?'on':'off',attributes:{}}]))};
+   const html=room.shadowRoot.innerHTML;
+   assert.ok(html.includes(['Licht aus','1 Licht an','','3 Lichter an'][count]));
+   assert.equal(html.includes('class="room-icon on"'),count>0);
+   assert.doesNotMatch(html,/data-light/);
+   assert.match(html,/data-action="0"/);
+ }
+ room.setConfig({...config,items:[]});
+ assert.doesNotMatch(room.shadowRoot.innerHTML,/class="actions"/);
+ room.setConfig({lights});
+ assert.match(room.shadowRoot.innerHTML,/data-light/);
+ const ed=new Editor();
+ ed._config={lights,items:[],light_icon_only:true};ed._hass={states};
+ ed.shadowRoot.querySelector=()=>({});ed.bindNavigation=()=>{};ed.emit=()=>{};
+ ed.render();
+ assert.match(ed.shadowRoot.innerHTML,/data-key="show_light_button" checked/);
+ ed.update('show_light_button',false);
+ assert.doesNotMatch(ed.shadowRoot.innerHTML,/data-key="light_icon_only"/);
+ ed.update('show_light_button',true);
+ assert.match(ed.shadowRoot.innerHTML,/data-key="light_icon_only" checked/);
+}
 const symbols=new Card();
 symbols.setConfig({items:[
   {type:'sensor',name:'Fenster',entity:'binary_sensor.window',icon_only:true,state_colors:{on:'red',off:'green'}},
