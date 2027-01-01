@@ -1,6 +1,6 @@
-/* OurRoom 0.1.12 — dependency-free Lovelace room card */
+/* OurRoom 0.1.13 — dependency-free Lovelace room card */
 (() => {
-  const VERSION = '0.1.12';
+  const VERSION = '0.1.13';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const iconColor = value => typeof value==='string' && /^(?:#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|[a-z]+)$/i.test(value.trim()) ? value.trim() : '';
   const list = value => Array.isArray(value) ? value : [];
@@ -120,6 +120,13 @@
        (!config.target || config.target.entity_id===item.entity) && !config.confirmation)return 'timer.cancel';
     return 'none';
   }
+  const percentSource=i=>i.unit==='percent'?i.entity:i.progress_entity;
+  const hasBar=i=>!!percentSource(i)||!!seconds(i.duration);
+  function percentage(s){
+    if(!available(s))return null;
+    const value=numeric(String(s.state).trim().replace(/%$/,''));
+    return Number.isFinite(value)&&value>=0&&value<=100?value:null;
+  }
   const inlineProgress=i=>i.type==='progress' && i.display==='inline';
   const barPosition=i=>i.progress_bar==='none'?'none':
     i.progress_bar==='bottom'||inlineProgress(i)?'bottom':'row';
@@ -154,7 +161,9 @@
     .action-anchor{margin-top:auto}
     .edge-bars{position:absolute;bottom:0;left:0;right:0;display:flex;gap:3px;pointer-events:none}
     .edge-bars .track{flex:1;margin:0;height:4px}
-    .edge-bars .fill{background:var(--bar-color,var(--primary-color))}
+    .edge-bars.stacked{flex-direction:column;gap:2px}
+    .edge-bars.stacked .track{flex:none}
+    .track .fill{background:var(--bar-color,var(--primary-color))}
     button.progress.sensor{display:flex;width:auto;padding:0;min-height:26px;white-space:nowrap}
     .compact .name{font-size:16px}.compact .sensors,.compact .actions,.compact .rows{margin-top:8px}.compact .rows{gap:4px}
   `;
@@ -170,7 +179,7 @@
     static getStubConfig(){return {name:'Raum',icon:'mdi:home-outline',lights:[],items:[]}}
     render(){
       const c=this._config,h=this._hass;if(!c||!h)return;
-      const ids=[...c.lights,...c.items.flatMap(i=>[i.entity,i.visibility_entity,...list(i.active_when).map(r=>r?.entity)])].filter(Boolean);
+      const ids=[...c.lights,...c.items.flatMap(i=>[i.entity,i.visibility_entity,i.progress_entity,...list(i.active_when).map(r=>r?.entity)])].filter(Boolean);
       const nativeIcons=!!customElements.get('ha-state-icon');
       const sig=JSON.stringify([nativeIcons,c,ids.map(id=>h.states[id]),this._error]);
       if(sig===this._signature){this.tick();return}
@@ -209,7 +218,9 @@
       const time=index=>'<span class="time" data-time="'+index+'">—</span>';
       const track=(index,color)=>'<div class="track"><div class="fill" data-fill="'+index+'"'+
         (color?' style="--bar-color:'+esc(color)+'"':'')+'></div></div>';
-      const edgeBars=shown.filter(({item})=>item.type==='progress' && barPosition(item)==='bottom' && seconds(item.duration))
+      const bottomItems=shown.filter(({item})=>item.type==='progress' && barPosition(item)==='bottom' && hasBar(item));
+      const stacked=c.progress_bars==='stacked' && bottomItems.length>1;
+      const edgeBars=bottomItems
         .map(({item,index})=>track(index,iconColor(stateColor(item,entity(h,item.entity))))).join('');
       const sensors=shown.filter(({item})=>item.type==='sensor'||inlineProgress(item)).map(({item,index})=>{
         const s=entity(h,item.entity);
@@ -236,7 +247,7 @@
         const s=entity(h,item.entity); const ok=available(s);const value=ok?(item.state_labels?.[s.state]??s.state):'Nicht verfügbar';
         const icon=item.icon||s?.attributes?.icon||({toggle:'mdi:toggle-switch-outline',status:'mdi:information-outline',progress:'mdi:timer-outline'}[item.type]);
         let control=item.type==='toggle'?'<button class="toggle" role="switch" aria-label="'+esc(title(h,item))+'" aria-checked="'+(s?.state==='on')+'" data-toggle="'+index+'" '+(!ok?'disabled':'')+'></button>':item.type==='progress'?time(index):'<span class="value">'+esc(value)+'</span>';
-        const body='<div class="row">'+itemIcon(item,icon,stateColor(item,s))+'<div class="details"><div class="main">'+esc(title(h,item))+'</div>'+(item.description?'<div class="sub">'+esc(item.description)+'</div>':'')+'</div>'+control+'</div>'+(item.type==='progress'&&barPosition(item)==='row'&&item.duration?track(index):'');
+        const body='<div class="row">'+itemIcon(item,icon,stateColor(item,s))+'<div class="details"><div class="main">'+esc(title(h,item))+'</div>'+(item.description?'<div class="sub">'+esc(item.description)+'</div>':'')+'</div>'+control+'</div>'+(item.type==='progress'&&barPosition(item)==='row'&&hasBar(item)?track(index,iconColor(stateColor(item,s))):'');
         if(item.type==='progress')return progressWidget(item,index,body);
         return '<div>'+body+'</div>';
       }).join('');
@@ -250,7 +261,8 @@
         (sensors?'<div class="sensors">'+sensors+'</div>':'')+
         (bottomActions(c)&&actionsHTML?rowsHTML+'<div class="action-anchor">'+actionsHTML+'</div>':actionsHTML+rowsHTML)+
         (this._error?'<div class="error" role="alert">'+esc(this._error)+'</div>':'')+
-        (edgeBars?'<div class="edge-bars">'+edgeBars+'</div>':'')+'</ha-card>';
+        (stacked&&bottomItems.length>2?'<div style="height:'+((bottomItems.length-2)*6)+'px"></div>':'')+
+        (edgeBars?'<div class="edge-bars'+(stacked?' stacked':'')+'">'+edgeBars+'</div>':'')+'</ha-card>';
       for(const node of this.shadowRoot.querySelectorAll('ha-state-icon[data-auto-icon]')){
         node.hass=h;
         node.stateObj=autoIcons[Number(node.dataset.autoIcon)];
@@ -313,11 +325,16 @@
     tick(){
       if(!this._config||!this._hass)return;
       for(const el of this.shadowRoot.querySelectorAll('[data-time]')){
-        const i=this._config.items[Number(el.dataset.time)],s=entity(this._hass,i.entity), n=remaining(s,i);
-        el.textContent=n===null?'—':format(n);
+        const i=this._config.items[Number(el.dataset.time)],h=this._hass;
+        const source=percentSource(i);
+        const pct=source?percentage(entity(h,source)):null;
+        const direct=i.unit==='percent';
+        const n=direct?null:remaining(entity(h,i.entity),i);
+        el.textContent=direct?(pct===null?'—':pct+' %'):(n===null?'—':format(n));
         const fill=this.shadowRoot.querySelector('[data-fill="'+el.dataset.time+'"]');
         const duration=seconds(i.duration);
-        if(fill)fill.style.width=duration&&n!==null?Math.min(100,Math.max(0,n/duration*100))+'%':'0%';
+        const width=source?pct:duration&&n!==null?Math.min(100,Math.max(0,n/duration*100)):null;
+        if(fill)fill.style.width=(width??0)+'%';
       }
     }
     async run(button){
@@ -763,10 +780,15 @@
       const mode=c.min_height==='uniform'?'uniform':minHeight(c)?'custom':'auto';
       const layout=select('height_mode','Kartenhöhe',mode,{auto:'Dynamisch',uniform:'Einheitlich ('+uniformHeight(c)+' px)',custom:'Benutzerdefiniert'})+
         (mode==='custom'?'<label>Mindesthöhe in Pixeln<input type="number" min="0" data-key="min_height" value="'+minHeight(c)+'"></label>':'')+
-        select('actions_align','Aktionsbuttons',c.actions_align||'auto',{auto:'Automatisch',bottom:'Am unteren Rand',normal:'Unter den Sensoren'});
+        select('actions_align','Aktionsbuttons',c.actions_align||'auto',{auto:'Automatisch',bottom:'Am unteren Rand',normal:'Unter den Sensoren'})+
+        select('progress_bars','Mehrere Balken am Kartenrand',c.progress_bars||'split',{split:'Nebeneinander',stacked:'Untereinander'});
       const progressLayout=i=>select('display','Fortschrittsanzeige',inlineProgress(i)?'inline':'row',{row:'Eigene Zeile',inline:'In der Sensorzeile'})+
         select('progress_bar','Fortschrittsbalken',i.progress_bar||'auto',{auto:'Automatisch',bottom:'Am unteren Kartenrand',none:'Ausblenden'})+
-        '<span class="muted">Für den Balken die Gesamtdauer in Sekunden eintragen.</span>';
+        select('unit','Anzeigewert',i.unit||'seconds',{seconds:'Restzeit in Sekunden',minutes:'Restzeit in Minuten',hours:'Restzeit in Stunden',percent:'Fortschritt in Prozent'})+
+        (i.unit==='percent'?'<span class="muted">Die Entität liefert den Fortschritt von 0 bis 100.</span>':
+          field('remaining_attribute','Restzeit-Attribut (optional)',i.remaining_attribute)+
+          picker('progress_entity','Separater Prozentsensor für den Balken (optional)',i.progress_entity)+
+          (i.progress_entity?'':field('duration','Gesamtdauer in Sekunden (optional)',i.duration)));
       const gestures=i=>['tap_action','hold_action'].map(key=>{
         const choices={none:'Keine Aktion','more-info':'Mehr Informationen'};
         if(key==='hold_action' && i.entity?.startsWith('timer.'))choices['timer.cancel']='Timer abbrechen';
@@ -824,7 +846,7 @@
           ${colorField(i.inactive_color||i.icon_color||'#808080','inactive_color','Inaktiv','#808080')}`:''}
           ${rows}<button type="button" data-add-check>+ Bedingung hinzufügen</button></details>`;
       };
-      this.shadowRoot.innerHTML='<style>:host{display:block}label{display:grid;gap:4px;font-size:13px}input,select,textarea,button{box-sizing:border-box;font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:10px;width:100%}input[type=checkbox]{width:auto}button{cursor:pointer}section{display:grid;gap:10px;border:1px solid var(--divider-color);border-radius:10px;padding:12px;margin:9px 0}.line{display:flex;gap:6px;align-items:center}.line button{width:auto}.muted{color:var(--secondary-text-color);font-size:12px}.picker{display:grid;gap:4px}.validation{font-size:11px;min-height:14px;color:var(--secondary-text-color)}.validation[data-status=error],.chip[data-status=error]{color:var(--error-color,#db4437)}.validation[data-status=warning],.chip[data-status=warning]{color:var(--warning-color,#e4a11b)}.validation[data-status=ok]{color:var(--success-color,#169b62)}input[aria-invalid=true]{border-color:var(--error-color,#db4437)}.results{display:none;max-height:230px;overflow:auto;border:1px solid var(--divider-color);border-radius:8px}.picker.open .results{display:grid}.result{border:0;border-bottom:1px solid var(--divider-color);border-radius:0;text-align:left;display:grid;gap:3px;min-height:48px}.result:hover,.result:focus-visible{background:var(--secondary-background-color)}.result-name{font-weight:550;font-size:13px}.result-id,.empty{color:var(--secondary-text-color);font-size:11px;overflow-wrap:anywhere}.empty{padding:10px}.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{display:flex;align-items:center;gap:5px;border:1px solid var(--divider-color);padding:3px 4px 3px 8px;border-radius:20px;font-size:12px;max-width:100%;overflow-wrap:anywhere}.chip button{border:0;width:30px;padding:5px;border-radius:50%}ha-icon-picker{display:block;width:100%}.icon-fallback{display:flex;align-items:center;gap:8px}.icon-fallback ha-icon{flex:none}.nav .results:not([hidden]){display:grid}.rule{display:flex;gap:5px;margin:8px 0;align-items:center;flex-wrap:wrap}.rule select{flex:2 1 124px}.rule input{flex:1 1 56px;min-width:0}.rule input[type=color]{height:40px;padding:3px;flex:0 0 42px}.rule button{width:38px}summary{cursor:pointer}.color-field{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.color-field input[type=color]{height:40px;width:62px;padding:4px;cursor:pointer}.color-field button{width:auto}.color-field button:disabled{opacity:.5}.color-field .muted{align-self:center}</style><datalist id="ourroom-icons">'+commonIcons.map(i=>'<option value="mdi:'+i+'"></option>').join('')+'</datalist><section>'+field('name','Raumname',c.name)+iconField(c.icon)+colorField(c.icon_color)+('<div class="nav"><label>Dashboard-Pfad (optional)<input type="search" autocomplete="off" placeholder="Dashboard, Ansicht oder Pfad" value="'+esc(c.navigation_path)+'"></label><div class="results" hidden></div></div>')+'<div class="chips">'+list(c.lights).map(id=>'<span class="chip" data-light-chip="'+esc(id)+'"><span class="chip-label">'+esc(id)+'</span><button type="button" data-remove-light="'+esc(id)+'" aria-label="'+esc(id)+' entfernen">×</button></span>').join('')+'</div>'+picker('lights','Licht / Switch hinzufügen')+check('light_icon_only',c.light_icon_only,'Lichtbutton nur als Symbol')+'<label><span><input type="checkbox" data-key="compact" '+(c.compact?'checked':'')+'> Kompakt</span></label>'+layout+'</section><strong>Elemente</strong>'+list(c.items).map((i,n)=>'<section data-index="'+n+'"><div class="line"><strong>'+esc(i.name||i.type)+'</strong><button data-move="-1">↑</button><button data-move="1">↓</button><button data-delete>Entfernen</button></div><label>Typ<select data-key="type">'+['sensor','action','toggle','status','progress'].map(t=>'<option '+(i.type===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+field('name','Name',i.name)+picker('entity','Entität',i.entity)+iconField(i.icon)+(i.entity?'<button type="button" data-auto-reset>Entitätsicon verwenden</button>':'')+colorField(i.icon_color)+options(i)+(i.type==='action'?serviceField(i.service)+conditions(i):'')+(i.type==='progress'?progressLayout(i)+gestures(i)+field('remaining_attribute','Restzeit-Attribut (optional)',i.remaining_attribute)+field('duration','Gesamtdauer in Sekunden (optional)',i.duration)+'<label>Einheit der Restzeit<select data-key="unit">'+['seconds','minutes','hours'].map(v=>'<option '+((i.unit||'seconds')===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>':'')+(i.type==='sensor'?field('unit','Einheit (optional)',i.unit):'')+visibility(i)+'</section>').join('')+'<button data-add>+ Element hinzufügen</button><p class="muted">Erweiterte Aktionsdaten und Zustandsbezeichnungen sind im YAML-Editor konfigurierbar.</p>';
+      this.shadowRoot.innerHTML='<style>:host{display:block}label{display:grid;gap:4px;font-size:13px}input,select,textarea,button{box-sizing:border-box;font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:10px;width:100%}input[type=checkbox]{width:auto}button{cursor:pointer}section{display:grid;gap:10px;border:1px solid var(--divider-color);border-radius:10px;padding:12px;margin:9px 0}.line{display:flex;gap:6px;align-items:center}.line button{width:auto}.muted{color:var(--secondary-text-color);font-size:12px}.picker{display:grid;gap:4px}.validation{font-size:11px;min-height:14px;color:var(--secondary-text-color)}.validation[data-status=error],.chip[data-status=error]{color:var(--error-color,#db4437)}.validation[data-status=warning],.chip[data-status=warning]{color:var(--warning-color,#e4a11b)}.validation[data-status=ok]{color:var(--success-color,#169b62)}input[aria-invalid=true]{border-color:var(--error-color,#db4437)}.results{display:none;max-height:230px;overflow:auto;border:1px solid var(--divider-color);border-radius:8px}.picker.open .results{display:grid}.result{border:0;border-bottom:1px solid var(--divider-color);border-radius:0;text-align:left;display:grid;gap:3px;min-height:48px}.result:hover,.result:focus-visible{background:var(--secondary-background-color)}.result-name{font-weight:550;font-size:13px}.result-id,.empty{color:var(--secondary-text-color);font-size:11px;overflow-wrap:anywhere}.empty{padding:10px}.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{display:flex;align-items:center;gap:5px;border:1px solid var(--divider-color);padding:3px 4px 3px 8px;border-radius:20px;font-size:12px;max-width:100%;overflow-wrap:anywhere}.chip button{border:0;width:30px;padding:5px;border-radius:50%}ha-icon-picker{display:block;width:100%}.icon-fallback{display:flex;align-items:center;gap:8px}.icon-fallback ha-icon{flex:none}.nav .results:not([hidden]){display:grid}.rule{display:flex;gap:5px;margin:8px 0;align-items:center;flex-wrap:wrap}.rule select{flex:2 1 124px}.rule input{flex:1 1 56px;min-width:0}.rule input[type=color]{height:40px;padding:3px;flex:0 0 42px}.rule button{width:38px}summary{cursor:pointer}.color-field{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.color-field input[type=color]{height:40px;width:62px;padding:4px;cursor:pointer}.color-field button{width:auto}.color-field button:disabled{opacity:.5}.color-field .muted{align-self:center}</style><datalist id="ourroom-icons">'+commonIcons.map(i=>'<option value="mdi:'+i+'"></option>').join('')+'</datalist><section>'+field('name','Raumname',c.name)+iconField(c.icon)+colorField(c.icon_color)+('<div class="nav"><label>Dashboard-Pfad (optional)<input type="search" autocomplete="off" placeholder="Dashboard, Ansicht oder Pfad" value="'+esc(c.navigation_path)+'"></label><div class="results" hidden></div></div>')+'<div class="chips">'+list(c.lights).map(id=>'<span class="chip" data-light-chip="'+esc(id)+'"><span class="chip-label">'+esc(id)+'</span><button type="button" data-remove-light="'+esc(id)+'" aria-label="'+esc(id)+' entfernen">×</button></span>').join('')+'</div>'+picker('lights','Licht / Switch hinzufügen')+check('light_icon_only',c.light_icon_only,'Lichtbutton nur als Symbol')+'<label><span><input type="checkbox" data-key="compact" '+(c.compact?'checked':'')+'> Kompakt</span></label>'+layout+'</section><strong>Elemente</strong>'+list(c.items).map((i,n)=>'<section data-index="'+n+'"><div class="line"><strong>'+esc(i.name||i.type)+'</strong><button data-move="-1">↑</button><button data-move="1">↓</button><button data-delete>Entfernen</button></div><label>Typ<select data-key="type">'+['sensor','action','toggle','status','progress'].map(t=>'<option '+(i.type===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+field('name','Name',i.name)+picker('entity','Entität',i.entity)+iconField(i.icon)+(i.entity?'<button type="button" data-auto-reset>Entitätsicon verwenden</button>':'')+colorField(i.icon_color)+options(i)+(i.type==='action'?serviceField(i.service)+conditions(i):'')+(i.type==='progress'?progressLayout(i)+gestures(i):'')+(i.type==='sensor'?field('unit','Einheit (optional)',i.unit):'')+visibility(i)+'</section>').join('')+'<button data-add>+ Element hinzufügen</button><p class="muted">Erweiterte Aktionsdaten und Zustandsbezeichnungen sind im YAML-Editor konfigurierbar.</p>';
       for(const area of this.shadowRoot.querySelectorAll('.conditions')){
         const parent=area.closest('[data-index]');
         this.bindRoomCapture(area.querySelector('[data-capture]'),parent);
