@@ -2,7 +2,7 @@
 
 Eine modulare Lovelace-Raumkarte für Home Assistant. Keine zusätzliche Integration und keine Drittanbieter-Karte erforderlich.
 
-## Installation (Entwicklungsstand 0.1.12)
+## Installation (Entwicklungsstand 0.1.13)
 
 1. `ourroom.js` nach `/config/www/ourroom.js` kopieren.
 2. Unter Einstellungen → Dashboards → Ressourcen als JavaScript-Modul hinzufügen: `/local/ourroom.js`.
@@ -291,4 +291,41 @@ items:
 - `min_height` akzeptiert `uniform`, eine Pixelzahl oder 0 für dynamische Höhe.
 - `actions_align: auto` platziert die Buttons bei Mindesthöhe unten, sonst unter den Sensoren. Mit `bottom` oder `normal` lässt sich das gezielt wählen.
 - `display: inline` zeigt Icon und Restzeit in der Sensorzeile. Die Gesten liegen auf Icon und Zeit. `row` behält die ausführliche Zeile.
-- `progress_bar: auto` zeigt den Balken bei Inline-Anzeige unten am Kartenrand, sonst unter der Zeile. Alternativ sind `bottom` und `none` möglich. Ohne Gesamtdauer in Sekunden erscheint nur die Restzeit. Mehrere Balken teilen sich den unteren Rand nebeneinander.
+- `progress_bar: auto` zeigt den Balken bei Inline-Anzeige unten am Kartenrand, sonst unter der Zeile. Alternativ sind `bottom` und `none` möglich. Für einen Balken braucht es eine Gesamtdauer in Sekunden oder einen Prozentwert. Mehrere Balken teilen sich den unteren Rand standardmäßig nebeneinander.
+
+## Prozentfortschritt und gestapelte Balken (0.1.13)
+
+Im Editor unter **Anzeigewert → Fortschritt in Prozent** einen Sensor mit Werten von 0 bis 100 verwenden. Der Balken wächst mit dem Fortschritt. Unbekannte oder ungültige Werte erscheinen als Strich mit leerem Balken. Eine feste Dauer ist nicht erforderlich.
+
+```yaml
+type: custom:ourroom-card
+name: Werkstatt
+compact: true
+min_height: uniform
+progress_bars: stacked
+items:
+  - type: progress
+    name: Drucker A
+    entity: sensor.drucker_a_fortschritt
+    unit: percent
+    icon: mdi:printer-3d
+    icon_color: "#03a9f4"
+    display: inline
+    progress_bar: bottom
+    visibility_entity: sensor.drucker_a_status
+    visibility_state: running
+  - type: progress
+    name: Drucker B
+    entity: sensor.drucker_b_fortschritt
+    unit: percent
+    icon: mdi:printer-3d
+    icon_color: "#ab75ff"
+    display: inline
+    progress_bar: bottom
+    visibility_entity: sensor.drucker_b_status
+    visibility_state: running
+```
+
+**Mehrere Balken am Kartenrand → Untereinander** setzt `progress_bars: stacked` auf Kartenebene. Die Reihenfolge folgt den sichtbaren Elementen. Mit `split` liegen die Balken nebeneinander.
+
+Wer die verbleibende Zeit als Text bevorzugt, trägt bei `entity` den Restzeitsensor und bei `unit` dessen Zeiteinheit ein. Ein optionaler `progress_entity` liefert dann unabhängig davon den Prozentwert für den Balken und hat Vorrang vor `duration`.
