@@ -2,7 +2,7 @@
 
 Eine modulare Lovelace-Raumkarte für Home Assistant. Keine zusätzliche Integration und keine Drittanbieter-Karte erforderlich.
 
-## Installation (Entwicklungsstand 0.1.11)
+## Installation (Entwicklungsstand 0.1.12)
 
 1. `ourroom.js` nach `/config/www/ourroom.js` kopieren.
 2. Unter Einstellungen → Dashboards → Ressourcen als JavaScript-Modul hinzufügen: `/local/ourroom.js`.
@@ -252,3 +252,43 @@ Tippen auf Zeile oder Balken öffnet standardmäßig den Home-Assistant-Dialog d
 ```
 
 Der Abbruch gilt nur für die angezeigte Timer-Entität. Für die Bedienung ausschließlich über den Dialog die letzten drei Zeilen weglassen.
+
+## Einheitliche Raumkarten (0.1.12)
+
+Im Editor **Kartenhöhe → Einheitlich** auswählen. Im kompakten Modus gilt eine Mindesthöhe von 156 px, sonst 176 px. **Benutzerdefiniert** erlaubt einen eigenen Pixelwert. Bei zusätzlichem Platzbedarf wächst die Karte. Bestehende Karten bleiben dynamisch.
+
+```yaml
+type: custom:ourroom-card
+name: Flur
+compact: true
+min_height: uniform
+actions_align: bottom
+light_icon_only: true
+lights:
+  - switch.flur
+items:
+  - type: action
+    name: Ruhe
+    entity: script.ruhe
+    service: script.turn_on
+    icon: mdi:timer-outline
+    icon_only: true
+  - type: progress
+    name: Bewegungspause
+    entity: timer.bewegungspause
+    display: inline
+    progress_bar: bottom
+    duration: 480
+    icon: mdi:timer-outline
+    icon_color: "#ff9800"
+    visibility_entity: timer.bewegungspause
+    visibility_state: active
+    hold_action:
+      action: perform-action
+      perform_action: timer.cancel
+```
+
+- `min_height` akzeptiert `uniform`, eine Pixelzahl oder 0 für dynamische Höhe.
+- `actions_align: auto` platziert die Buttons bei Mindesthöhe unten, sonst unter den Sensoren. Mit `bottom` oder `normal` lässt sich das gezielt wählen.
+- `display: inline` zeigt Icon und Restzeit in der Sensorzeile. Die Gesten liegen auf Icon und Zeit. `row` behält die ausführliche Zeile.
+- `progress_bar: auto` zeigt den Balken bei Inline-Anzeige unten am Kartenrand, sonst unter der Zeile. Alternativ sind `bottom` und `none` möglich. Ohne Gesamtdauer in Sekunden erscheint nur die Restzeit. Mehrere Balken teilen sich den unteren Rand nebeneinander.
