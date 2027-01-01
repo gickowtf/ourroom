@@ -249,6 +249,45 @@ classes.delete('ha-state-icon');
  ed.update('height_mode','auto');
  assert.equal(ed._config.min_height,0);
 }
+{
+ const room=new Card();
+ const items=['a','b'].map(id=>({type:'progress',unit:'percent',display:'inline',entity:'sensor.'+id,
+   visibility_entity:'sensor.status_'+id,visibility_state:'running',icon_color:id==='a'?'blue':'purple'}));
+ const values={'sensor.a':{state:'37.5'},'sensor.b':{state:'81'},'sensor.status_a':{state:'running'},'sensor.status_b':{state:'running'}};
+ const labels=[{dataset:{time:'0'}},{dataset:{time:'1'}}],fills=[{style:{}},{style:{}}];
+ room.shadowRoot.querySelectorAll=q=>q==='[data-time]'?labels:[];
+ room.shadowRoot.querySelector=q=>fills[Number(q.match(/\d+/)[0])];
+ room.setConfig({progress_bars:'stacked',items});
+ room.hass={states:values};
+ assert.match(room.shadowRoot.innerHTML,/class="edge-bars stacked".*data-fill="0".*blue.*data-fill="1".*purple/);
+ assert.equal(labels[0].textContent,'37.5 %');
+ assert.equal(fills[1].style.width,'81%');
+ values['sensor.status_a'].state='finish';
+ labels.shift();
+ room.hass={states:values};
+ assert.doesNotMatch(room.shadowRoot.innerHTML,/class="edge-bars stacked"|data-fill="0"/);
+ assert.match(room.shadowRoot.innerHTML,/class="edge-bars".*data-fill="1".*purple/);
+ for(const [v,expected] of [['0','0 %'],['100','100 %'],['50,5 %','50.5 %'],['unknown','—'],['-1','—'],['101','—']]){
+   values['sensor.b'].state=v;room.hass={states:values};
+   assert.equal(labels[0].textContent,expected);
+   if(expected==='—')assert.equal(fills[1].style.width,'0%');
+ }
+ labels[0].dataset.time='0';
+ room.setConfig({items:[{type:'progress',entity:'sensor.b',progress_entity:'sensor.a',unit:'minutes'}]});
+ values['sensor.b'].state='5';room.hass={states:values};
+ assert.equal(labels[0].textContent,'05:00');
+ assert.equal(fills[0].style.width,'37.5%');
+ values['sensor.a'].state='42';room.hass={states:values};
+ assert.equal(fills[0].style.width,'42%');
+ const ed=new Editor();
+ ed._config={items};ed._hass={states:values};
+ ed.shadowRoot.querySelector=()=>({});ed.bindNavigation=()=>{};ed.emit=()=>{};
+ ed.render();
+ assert.match(ed.shadowRoot.innerHTML,/data-key="progress_bars"/);
+ assert.match(ed.shadowRoot.innerHTML,/value="percent" selected/);
+ ed.update('unit','minutes',{dataset:{index:0}});
+ assert.match(ed.shadowRoot.innerHTML,/data-picker="progress_entity"/);
+}
 const symbols=new Card();
 symbols.setConfig({items:[
   {type:'sensor',name:'Fenster',entity:'binary_sensor.window',icon_only:true,state_colors:{on:'red',off:'green'}},
