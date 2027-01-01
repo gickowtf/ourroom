@@ -1,6 +1,6 @@
-/* OurRoom 0.1.8 — dependency-free Lovelace room card */
+/* OurRoom 0.1.9 — dependency-free Lovelace room card */
 (() => {
-  const VERSION = '0.1.8';
+  const VERSION = '0.1.9';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const iconColor = value => typeof value==='string' && /^(?:#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|[a-z]+)$/i.test(value.trim()) ? value.trim() : '';
   const list = value => Array.isArray(value) ? value : [];
@@ -318,6 +318,53 @@
       }).slice(0,30);
     }
     emit(){this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:{...this._config}},bubbles:true,composed:true}))}
+    roomLights(areaId,filter){
+      const h=this._hass;
+      if(!areaId)return [];
+      return Object.keys(h?.states||{}).filter(id=>{
+        if(!id.startsWith('light.'))return false;
+        const entry=h.entities?.[id];
+        const area=entry?.area_id||h.devices?.[entry?.device_id]?.area_id;
+        const state=h.states[id].state;
+        return area===areaId && ['on','off'].includes(state) && (filter==='all'||filter===state);
+      }).sort().map(entity=>({entity,state:h.states[entity].state}));
+    }
+    bindRoomCapture(box,parent){
+      const select=box.querySelector('[data-room]');
+      const filter=box.querySelector('[data-light-filter]');
+      const replace=box.querySelector('[data-replace]');
+      const report=box.querySelector('[data-report]');
+      const apply=box.querySelector('button');
+      const read=()=>{
+        const current=list(this._config.items[Number(parent.dataset.index)].active_when);
+        const lights=this.roomLights(select.value,filter.value);
+        const existing=new Set(current.map(r=>r.entity));
+        const added=replace?.checked?lights:lights.filter(r=>!existing.has(r.entity));
+        apply.disabled=!added.length;
+        report.textContent=!select.value?'Bitte einen Bereich auswählen.':
+          !lights.length?'Keine passenden verfügbaren Lichter.':
+          !added.length?'Alle passenden Lichter sind bereits enthalten.':
+          added.map(r=>r.entity+' ('+(r.state==='on'?'an':'aus')+')').join(', ');
+        if(!added.length)return null;
+        return replace?.checked?added:[...current,...added];
+      };
+      box.ontoggle=()=>{
+        if(!box.open)return;
+        const rooms=Object.values(this._hass?.areas||{}).sort((a,b)=>a.name.localeCompare(b.name));
+        const selected=select.value;
+        select.innerHTML='<option value="">Bereich auswählen</option>'+rooms.map(a=>
+          '<option value="'+esc(a.area_id)+'">'+esc(a.name)+'</option>').join('');
+        select.value=selected;
+        read();
+        if(!rooms.length)report.textContent='Keine Bereiche verfügbar. Bitte erneut öffnen.';
+      };
+      select.onchange=filter.onchange=read;
+      if(replace)replace.onchange=read;
+      apply.onclick=()=>{
+        const rules=read();
+        if(rules)this.update('active_when',rules,parent);
+      };
+    }
     writeCondition(parent,index,key,value,redraw=true){
       const n=Number(parent.dataset.index),items=[...this._config.items];
       const rules=[...list(items[n].active_when)];
@@ -608,6 +655,18 @@
         }).join('');
         return `<details class="conditions"><summary>Eigene Statuslogik (${rules.length})</summary>
           <p class="muted">Nur die Iconfarbe hängt von diesen Bedingungen ab. Das Schaltziel bleibt gleich.</p>
+          <details data-capture><summary>Aktuellen Raumzustand übernehmen</summary>
+            <label>Bereich<select data-room></select></label>
+            <label>Lichter<select data-light-filter>
+              <option value="on">Nur eingeschaltete Lichter</option>
+              <option value="off">Nur ausgeschaltete Lichter</option>
+              <option value="all">Alle Lichter</option>
+            </select></label>
+            <p class="muted">Nur verfügbare Lichter. Der Zustand wird beim Übernehmen einmalig erfasst.</p>
+            ${rules.length?'<p>Vorhandene Bedingungen bleiben erhalten. Nur neue Lichter werden ergänzt.</p><label><input type="checkbox" data-replace> Alle bisherigen Bedingungen ersetzen</label>':''}
+            <p data-report aria-live="polite" style="overflow-wrap:anywhere"></p>
+            <button type="button" disabled>Als Bedingungen übernehmen</button>
+          </details>
           ${rules.length?`<label>Aktiv, wenn<select data-key="active_mode">
             <option value="and">Alle Bedingungen erfüllt sind (UND)</option>
             <option value="or" ${i.active_mode==='or'?'selected':''}>Mindestens eine erfüllt ist (ODER)</option>
@@ -619,6 +678,7 @@
       this.shadowRoot.innerHTML='<style>:host{display:block}label{display:grid;gap:4px;font-size:13px}input,select,textarea,button{box-sizing:border-box;font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:10px;width:100%}input[type=checkbox]{width:auto}button{cursor:pointer}section{display:grid;gap:10px;border:1px solid var(--divider-color);border-radius:10px;padding:12px;margin:9px 0}.line{display:flex;gap:6px;align-items:center}.line button{width:auto}.muted{color:var(--secondary-text-color);font-size:12px}.picker{display:grid;gap:4px}.validation{font-size:11px;min-height:14px;color:var(--secondary-text-color)}.validation[data-status=error],.chip[data-status=error]{color:var(--error-color,#db4437)}.validation[data-status=warning],.chip[data-status=warning]{color:var(--warning-color,#e4a11b)}.validation[data-status=ok]{color:var(--success-color,#169b62)}input[aria-invalid=true]{border-color:var(--error-color,#db4437)}.results{display:none;max-height:230px;overflow:auto;border:1px solid var(--divider-color);border-radius:8px}.picker.open .results{display:grid}.result{border:0;border-bottom:1px solid var(--divider-color);border-radius:0;text-align:left;display:grid;gap:3px;min-height:48px}.result:hover,.result:focus-visible{background:var(--secondary-background-color)}.result-name{font-weight:550;font-size:13px}.result-id,.empty{color:var(--secondary-text-color);font-size:11px;overflow-wrap:anywhere}.empty{padding:10px}.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{display:flex;align-items:center;gap:5px;border:1px solid var(--divider-color);padding:3px 4px 3px 8px;border-radius:20px;font-size:12px;max-width:100%;overflow-wrap:anywhere}.chip button{border:0;width:30px;padding:5px;border-radius:50%}ha-icon-picker{display:block;width:100%}.icon-fallback{display:flex;align-items:center;gap:8px}.icon-fallback ha-icon{flex:none}.nav .results:not([hidden]){display:grid}.rule{display:flex;gap:5px;margin:8px 0;align-items:center;flex-wrap:wrap}.rule select{flex:2 1 124px}.rule input{flex:1 1 56px;min-width:0}.rule input[type=color]{height:40px;padding:3px;flex:0 0 42px}.rule button{width:38px}summary{cursor:pointer}.color-field{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.color-field input[type=color]{height:40px;width:62px;padding:4px;cursor:pointer}.color-field button{width:auto}.color-field button:disabled{opacity:.5}.color-field .muted{align-self:center}</style><datalist id="ourroom-icons">'+commonIcons.map(i=>'<option value="mdi:'+i+'"></option>').join('')+'</datalist><section>'+field('name','Raumname',c.name)+iconField(c.icon)+colorField(c.icon_color)+('<div class="nav"><label>Dashboard-Pfad (optional)<input type="search" autocomplete="off" placeholder="Dashboard, Ansicht oder Pfad" value="'+esc(c.navigation_path)+'"></label><div class="results" hidden></div></div>')+'<div class="chips">'+list(c.lights).map(id=>'<span class="chip" data-light-chip="'+esc(id)+'"><span class="chip-label">'+esc(id)+'</span><button type="button" data-remove-light="'+esc(id)+'" aria-label="'+esc(id)+' entfernen">×</button></span>').join('')+'</div>'+picker('lights','Licht / Switch hinzufügen')+check('light_icon_only',c.light_icon_only,'Lichtbutton nur als Symbol')+'<label><span><input type="checkbox" data-key="compact" '+(c.compact?'checked':'')+'> Kompakt</span></label></section><strong>Elemente</strong>'+list(c.items).map((i,n)=>'<section data-index="'+n+'"><div class="line"><strong>'+esc(i.name||i.type)+'</strong><button data-move="-1">↑</button><button data-move="1">↓</button><button data-delete>Entfernen</button></div><label>Typ<select data-key="type">'+['sensor','action','toggle','status','progress'].map(t=>'<option '+(i.type===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+field('name','Name',i.name)+picker('entity','Entität',i.entity)+iconField(i.icon)+(i.entity?'<button type="button" data-auto-reset>Entitätsicon verwenden</button>':'')+colorField(i.icon_color)+options(i)+(i.type==='action'?serviceField(i.service)+conditions(i):'')+(i.type==='progress'?field('remaining_attribute','Restzeit-Attribut (optional)',i.remaining_attribute)+field('duration','Gesamtdauer in Sekunden (optional)',i.duration)+'<label>Einheit der Restzeit<select data-key="unit">'+['seconds','minutes','hours'].map(v=>'<option '+((i.unit||'seconds')===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>':'')+(i.type==='sensor'?field('unit','Einheit (optional)',i.unit):'')+picker('visibility_entity','Nur anzeigen wenn Entität (optional)',i.visibility_entity)+field('visibility_state','… Zustand entspricht',i.visibility_state??'on')+'</section>').join('')+'<button data-add>+ Element hinzufügen</button><p class="muted">Erweiterte Aktionsdaten und Zustandsbezeichnungen sind im YAML-Editor konfigurierbar.</p>';
       for(const area of this.shadowRoot.querySelectorAll('.conditions')){
         const parent=area.closest('[data-index]');
+        this.bindRoomCapture(area.querySelector('[data-capture]'),parent);
         const rules=()=>list(this._config.items[Number(parent.dataset.index)].active_when);
         area.querySelector('[data-add-check]').onclick=()=>this.update('active_when',[...rules(),{entity:'',op:'eq',state:'on'}],parent);
         for(const row of area.querySelectorAll('[data-check]')){
