@@ -216,6 +216,39 @@ classes.delete('ha-state-icon');
  assert.equal(ed._config.items[0].hold_action.perform_action,'timer.cancel');
  assert.match(ed.shadowRoot.innerHTML,/value="timer.cancel" selected/);
 }
+{
+ const room=new Card();
+ const timer={type:'progress',entity:'timer.pause',duration:480,display:'inline',visibility_entity:'timer.pause',visibility_state:'active',icon_color:'#ff9800'};
+ const config={compact:true,min_height:'uniform',lights:['switch.kitchen'],light_icon_only:true,items:[timer]};
+ const html=()=>room.shadowRoot.innerHTML;
+ room.setConfig(config);
+ room.hass={states};
+ assert.match(html(),/min-height:156px/);
+ assert.match(html(),/class="action-anchor"/);
+ assert.doesNotMatch(html(),/data-time="0"|class="edge-bars"/);
+ room.hass={states:{...states,'timer.pause':{entity_id:'timer.pause',state:'active',attributes:{remaining:'00:04:00'}}}};
+ assert.match(html(),/class="sensors".*data-progress="0".*data-time="0".*class="action-anchor".*class="edge-bars".*data-fill="0".*--bar-color:#ff9800/);
+ assert.doesNotMatch(html(),/class="rows"/);
+ assert.match(html(),/min-height:156px/);
+ room.setConfig({...config,min_height:192,items:[timer,{...timer,display:'row',progress_bar:'bottom'}]});
+ assert.match(html(),/min-height:192px/);
+ assert.match(html(),/class="rows".*class="action-anchor".*class="edge-bars".*data-fill="0".*data-fill="1"/);
+ room.setConfig({...config,compact:false,items:[{...timer,progress_bar:'none'}]});
+ assert.match(html(),/min-height:176px/);
+ assert.doesNotMatch(html(),/data-fill="0"/);
+ const ed=new Editor();
+ ed._config=config;ed._hass={states};
+ ed.shadowRoot.querySelector=()=>({});ed.bindNavigation=()=>{};ed.emit=()=>{};
+ ed.render();
+ assert.match(ed.shadowRoot.innerHTML,/value="uniform" selected/);
+ assert.match(ed.shadowRoot.innerHTML,/value="inline" selected/);
+ ed.update('height_mode','custom');
+ assert.match(ed.shadowRoot.innerHTML,/data-key="min_height"/);
+ ed.update('min_height','183');
+ assert.equal(ed._config.min_height,183);
+ ed.update('height_mode','auto');
+ assert.equal(ed._config.min_height,0);
+}
 const symbols=new Card();
 symbols.setConfig({items:[
   {type:'sensor',name:'Fenster',entity:'binary_sensor.window',icon_only:true,state_colors:{on:'red',off:'green'}},
