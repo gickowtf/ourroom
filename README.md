@@ -2,7 +2,7 @@
 
 Eine modulare Lovelace-Raumkarte für Home Assistant. Keine zusätzliche Integration und keine Drittanbieter-Karte erforderlich.
 
-## Installation (Entwicklungsstand 0.1.4)
+## Installation (Entwicklungsstand 0.1.5)
 
 1. `ourroom.js` nach `/config/www/ourroom.js` kopieren.
 2. Unter Einstellungen → Dashboards → Ressourcen als JavaScript-Modul hinzufügen: `/local/ourroom.js`.
@@ -133,3 +133,21 @@ Unter **Farbregeln** gelten die Regeln von oben nach unten. Der erste Treffer be
 ```
 
 Vergleiche: `lt`, `lte`, `gt`, `gte`, `between` (beide Grenzen eingeschlossen), `eq`, `ne`, `contains` und `missing` (fehlend, unknown oder unavailable). Zahlen mit Dezimalkomma oder Punkt ohne Einheit eingeben. Textvergleiche nutzen den exakten HA-Rohzustand. Die Regeln gelten für Sensor, Status, Toggle und Progress, jeweils für den Entitätszustand vor einer Anzeigeumrechnung.
+
+## Aktionen mit Statusfarbe (0.1.5)
+
+Bei Aktionen mit Entität bestimmt deren aktueller Zustand die Iconfarbe. Die gleichen Farbregeln wie bei Sensoren gelten auch hier. Bei gesetztem `target` hat dieses für die Ausführung Vorrang vor `entity`. Für eine separate Lampe genügt die Entität allein als Ziel.
+
+```yaml
+- type: action
+  name: Esstisch
+  entity: light.dining_table
+  service: light.toggle
+  icon: mdi:ceiling-light
+  icon_only: true
+  state_colors:
+    "on": "#ffb300"
+    "off": "#808080"
+```
+
+Die Aktionssuche verwendet die in Home Assistant verfügbaren Dienste. Suche nach ID, Anzeigename oder Begriffen wie „Umschalten“. Passende Dienste der gewählten Entität erscheinen zuerst. Der Picker prüft keine gerätespezifischen Fähigkeiten. Komplexe Ziele und Aktionsdaten bleiben per YAML konfigurierbar.
