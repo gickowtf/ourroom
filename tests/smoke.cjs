@@ -107,6 +107,44 @@ assert.doesNotMatch(card.shadowRoot.innerHTML,/data-time="3"/);
 assert.match(card.shadowRoot.innerHTML,/Nicht verfügbar/);
 const button=(key,value='')=>({hasAttribute:name=>name===key,dataset:{[key.replace('data-','')]:value}});
 module.exports = (async()=>{
+ const sceneCard=new Card(),sceneCalls=[];
+ const sceneAction={type:'action',entity:'scene.standard',service:'scene.turn_on',icon:'mdi:sofa',
+   active_color:'#123abc',inactive_color:'#654321',active_when:[
+     {entity:'light.main',state:'on'},
+     {entity:'light.indirect',attribute:'brightness',op:'between',value:100,max:150}
+   ]};
+ const room={ 'light.main':{state:'on'},'light.indirect':{state:'on',attributes:{brightness:100}},
+   'light.table':{state:'off'},'scene.standard':{state:'2026-01-01'} };
+ sceneCard.setConfig({items:[sceneAction]});
+ const checkScene=()=>{
+   sceneCard.hass={states:room,callService:async(...a)=>sceneCalls.push(a)};
+   return sceneCard.shadowRoot.innerHTML.includes('mdi:sofa" style="color:#123abc"');
+ };
+ assert.ok(checkScene());
+ room['light.table'].state='on';
+ assert.ok(checkScene());
+ room['light.indirect'].attributes.brightness=151;
+ assert.ok(!checkScene());
+ room['light.indirect'].attributes.brightness=150;
+ assert.ok(checkScene());
+ delete room['light.indirect'].attributes.brightness;
+ assert.ok(!checkScene());
+ sceneCard.setConfig({items:[{...sceneAction,active_mode:'or'}]});
+ assert.ok(checkScene());
+ room['light.main'].state='unavailable';
+ assert.ok(!checkScene());
+ await sceneCard.run(button('data-action','0'));
+ assert.deepEqual(JSON.parse(JSON.stringify(sceneCalls)),[['scene','turn_on',{},{entity_id:'scene.standard'}]]);
+ const sceneUI=new Editor();
+ sceneUI._config={items:[sceneAction]};
+ sceneUI._hass={states:room};sceneUI.shadowRoot.querySelector=()=>({});sceneUI.bindNavigation=()=>{};
+ sceneUI.emit=()=>{};sceneUI.render();
+ assert.match(sceneUI.shadowRoot.innerHTML,/Eigene Statuslogik .2./);
+ assert.match(sceneUI.shadowRoot.innerHTML,/data-picker="check-1"/);
+ sceneUI.update('check-1','light.table',{dataset:{index:0}});
+ assert.equal(sceneUI._config.items[0].active_when[1].entity,'light.table');
+ assert.equal(sceneUI._config.items[0].entity,'scene.standard');
+
  const dining=new Card(),serviceCalls=[];
  const lamp='light.dining_table';
  const lampItem={type:'action',name:'',entity:lamp,icon_only:true,icon:'mdi:ceiling-light',
