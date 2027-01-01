@@ -1,6 +1,6 @@
-/* OurRoom 0.1.11 — dependency-free Lovelace room card */
+/* OurRoom 0.1.12 — dependency-free Lovelace room card */
 (() => {
-  const VERSION = '0.1.11';
+  const VERSION = '0.1.12';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const iconColor = value => typeof value==='string' && /^(?:#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|[a-z]+)$/i.test(value.trim()) ? value.trim() : '';
   const list = value => Array.isArray(value) ? value : [];
@@ -120,6 +120,13 @@
        (!config.target || config.target.entity_id===item.entity) && !config.confirmation)return 'timer.cancel';
     return 'none';
   }
+  const inlineProgress=i=>i.type==='progress' && i.display==='inline';
+  const barPosition=i=>i.progress_bar==='none'?'none':
+    i.progress_bar==='bottom'||inlineProgress(i)?'bottom':'row';
+  const uniformHeight=c=>c.compact?156:176;
+  const minHeight=c=>c.min_height==='uniform'?uniformHeight(c):
+    Number.isFinite(Number(c.min_height)) && Number(c.min_height)>0?Number(c.min_height):0;
+  const bottomActions=c=>c.actions_align && c.actions_align!=='auto'?c.actions_align==='bottom':!!minHeight(c);
   const css = `
     :host{display:block;color:var(--primary-text-color);font-family:var(--paper-font-body1_-_font-family,inherit)}
     ha-card{padding:16px;border-radius:var(--ha-card-border-radius,16px);box-sizing:border-box;overflow:hidden}
@@ -143,6 +150,12 @@
     .fill{height:100%;background:var(--primary-color);width:0}.error{font-size:12px;color:var(--error-color,#d32f2f);padding-top:8px}
     button.progress{display:block;width:100%;text-align:start;padding:2px 0;user-select:none;-webkit-touch-callout:none}
     button.progress:active{background:var(--secondary-background-color)}
+    ha-card{position:relative;display:flex;flex-direction:column}
+    .action-anchor{margin-top:auto}
+    .edge-bars{position:absolute;bottom:0;left:0;right:0;display:flex;gap:3px;pointer-events:none}
+    .edge-bars .track{flex:1;margin:0;height:4px}
+    .edge-bars .fill{background:var(--bar-color,var(--primary-color))}
+    button.progress.sensor{display:flex;width:auto;padding:0;min-height:26px;white-space:nowrap}
     .compact .name{font-size:16px}.compact .sensors,.compact .actions,.compact .rows{margin-top:8px}.compact .rows{gap:4px}
   `;
   class OurRoom extends HTMLElement {
@@ -186,8 +199,22 @@
         const symbol=Array.isArray(contact)?(state.state==='on'?contact[1]:state.state==='off'?contact[0]:'mdi:help-circle-outline'):null;
         return ico(state.attributes?.icon||symbol||fallback,color);
       };
-      const sensors=shown.filter(x=>x.item.type==='sensor').map(({item})=>{
+      const progressWidget=(item,index,body,inline=false)=>{
+        const interactive=item.entity && ['tap_action','hold_action'].some(k=>progressAction(item,k)!=='none');
+        const tag=interactive?'button':'div';
+        const attrs=interactive?' type="button" data-progress="'+index+'"':'';
+        const label=inline?' title="'+esc(title(h,item))+'" aria-label="'+esc(title(h,item))+'"':'';
+        return '<'+tag+' class="progress'+(inline?' sensor':'')+'"'+attrs+label+'>'+body+'</'+tag+'>';
+      };
+      const time=index=>'<span class="time" data-time="'+index+'">—</span>';
+      const track=(index,color)=>'<div class="track"><div class="fill" data-fill="'+index+'"'+
+        (color?' style="--bar-color:'+esc(color)+'"':'')+'></div></div>';
+      const edgeBars=shown.filter(({item})=>item.type==='progress' && barPosition(item)==='bottom' && seconds(item.duration))
+        .map(({item,index})=>track(index,iconColor(stateColor(item,entity(h,item.entity))))).join('');
+      const sensors=shown.filter(({item})=>item.type==='sensor'||inlineProgress(item)).map(({item,index})=>{
         const s=entity(h,item.entity);
+        if(inlineProgress(item))return progressWidget(item,index,
+          itemIcon(item,'mdi:timer-outline',stateColor(item,s))+time(index),true);
         const symbol=itemIcon(item,'mdi:gauge',stateColor(item,s));
         const text=sensorText(item,s);
         if(item.icon_only===true){
@@ -205,17 +232,25 @@
           item.icon||'mdi:gesture-tap-button',actionColor(h,item),item.icon_only===true,
           'data-action="'+index+'"'+(!item.service?' disabled':''),item)).join('');
       const lightButton=c.lights.length?button(active?'Licht aus':'Licht an',active?'mdi:lightbulb-off':'mdi:lightbulb-on','',c.light_icon_only===true,'data-light'+(unknown&&!active?' disabled':'')):'';
-      const rows=shown.filter(x=>['toggle','status','progress'].includes(x.item.type)).map(({item,index})=>{
+      const rows=shown.filter(x=>['toggle','status','progress'].includes(x.item.type)&&!inlineProgress(x.item)).map(({item,index})=>{
         const s=entity(h,item.entity); const ok=available(s);const value=ok?(item.state_labels?.[s.state]??s.state):'Nicht verfügbar';
         const icon=item.icon||s?.attributes?.icon||({toggle:'mdi:toggle-switch-outline',status:'mdi:information-outline',progress:'mdi:timer-outline'}[item.type]);
-        let control=item.type==='toggle'?'<button class="toggle" role="switch" aria-label="'+esc(title(h,item))+'" aria-checked="'+(s?.state==='on')+'" data-toggle="'+index+'" '+(!ok?'disabled':'')+'></button>':item.type==='progress'?'<span class="time" data-time="'+index+'">—</span>':'<span class="value">'+esc(value)+'</span>';
-        const body='<div class="row">'+itemIcon(item,icon,stateColor(item,s))+'<div class="details"><div class="main">'+esc(title(h,item))+'</div>'+(item.description?'<div class="sub">'+esc(item.description)+'</div>':'')+'</div>'+control+'</div>'+(item.type==='progress'&&item.duration?'<div class="track"><div class="fill" data-fill="'+index+'"></div></div>' :'');
-        if(item.type==='progress' && item.entity && ['tap_action','hold_action'].some(k=>progressAction(item,k)!=='none'))
-          return '<button type="button" class="progress" data-progress="'+index+'">'+body+'</button>';
+        let control=item.type==='toggle'?'<button class="toggle" role="switch" aria-label="'+esc(title(h,item))+'" aria-checked="'+(s?.state==='on')+'" data-toggle="'+index+'" '+(!ok?'disabled':'')+'></button>':item.type==='progress'?time(index):'<span class="value">'+esc(value)+'</span>';
+        const body='<div class="row">'+itemIcon(item,icon,stateColor(item,s))+'<div class="details"><div class="main">'+esc(title(h,item))+'</div>'+(item.description?'<div class="sub">'+esc(item.description)+'</div>':'')+'</div>'+control+'</div>'+(item.type==='progress'&&barPosition(item)==='row'&&item.duration?track(index):'');
+        if(item.type==='progress')return progressWidget(item,index,body);
         return '<div>'+body+'</div>';
       }).join('');
       this._stopPress?.();
-      this.shadowRoot.innerHTML='<style>'+css+'</style><ha-card class="'+(c.compact?'compact':'')+'"><div class="header"><div class="room-icon '+(active?'on':'')+'">'+ico(c.icon||'mdi:home-outline',c.icon_color)+'</div><div class="heading"><div class="name">'+esc(c.name||'Raum')+'</div>'+(c.lights.length?'<div class="sub">'+esc(count?count+' Licht'+(count===1?'':'er')+' an':unknown?'Lichtstatus unbekannt':'Licht aus')+'</div>':'')+'</div>'+(c.navigation_path?'<button class="link" data-nav aria-label="Raum öffnen">'+ico('mdi:chevron-right')+'</button>':'')+'</div>'+(sensors?'<div class="sensors">'+sensors+'</div>':'')+(lightButton||actions?'<div class="actions">'+lightButton+actions+'</div>':'')+(rows?'<div class="rows">'+rows+'</div>':'')+(this._error?'<div class="error" role="alert">'+esc(this._error)+'</div>':'')+'</ha-card>';
+      const actionsHTML=lightButton||actions?'<div class="actions">'+lightButton+actions+'</div>':'';
+      const rowsHTML=rows?'<div class="rows">'+rows+'</div>':'';
+      const height=minHeight(c);
+      this.shadowRoot.innerHTML='<style>'+css+'</style><ha-card class="'+(c.compact?'compact':'')+'"'+
+        (height?' style="min-height:'+height+'px"':'')+'>'+
+        '<div class="header"><div class="room-icon '+(active?'on':'')+'">'+ico(c.icon||'mdi:home-outline',c.icon_color)+'</div><div class="heading"><div class="name">'+esc(c.name||'Raum')+'</div>'+(c.lights.length?'<div class="sub">'+esc(count?count+' Licht'+(count===1?'':'er')+' an':unknown?'Lichtstatus unbekannt':'Licht aus')+'</div>':'')+'</div>'+(c.navigation_path?'<button class="link" data-nav aria-label="Raum öffnen">'+ico('mdi:chevron-right')+'</button>':'')+'</div>'+
+        (sensors?'<div class="sensors">'+sensors+'</div>':'')+
+        (bottomActions(c)&&actionsHTML?rowsHTML+'<div class="action-anchor">'+actionsHTML+'</div>':actionsHTML+rowsHTML)+
+        (this._error?'<div class="error" role="alert">'+esc(this._error)+'</div>':'')+
+        (edgeBars?'<div class="edge-bars">'+edgeBars+'</div>':'')+'</ha-card>';
       for(const node of this.shadowRoot.querySelectorAll('ha-state-icon[data-auto-icon]')){
         node.hass=h;
         node.stateObj=autoIcons[Number(node.dataset.autoIcon)];
@@ -454,6 +489,10 @@
       this._config={...this._config,items};this.emit();
     }
     update(key,value,parent){
+      if(key==='height_mode'){
+        key='min_height';
+        value=value==='custom'?uniformHeight(this._config):value==='uniform'?'uniform':0;
+      }else if(key==='min_height')value=Math.max(0,Number(value)||0);
       if(key.startsWith('check-'))return this.writeCondition(parent,Number(key.slice(6)),'entity',value);
       if(parent){
         const n=Number(parent.dataset.index),items=[...this._config.items];
@@ -719,6 +758,15 @@
         const id='picker-'+pickerIndex++;
         return '<div class="picker" data-picker="'+key+'"><label for="'+id+'">'+esc(label)+'</label><input id="'+id+'" class="entity-search" type="search" autocomplete="off" placeholder="Name oder Entitäts-ID suchen…" value="'+esc(value??'')+'" aria-describedby="'+id+'-status" aria-expanded="false"><div id="'+id+'-status" class="validation" aria-live="polite"></div><div class="results"></div></div>';
       };
+      const select=(key,label,value,choices)=>'<label>'+label+'<select data-key="'+key+'">'+
+        Object.entries(choices).map(([v,t])=>'<option value="'+v+'" '+(value===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>';
+      const mode=c.min_height==='uniform'?'uniform':minHeight(c)?'custom':'auto';
+      const layout=select('height_mode','Kartenhöhe',mode,{auto:'Dynamisch',uniform:'Einheitlich ('+uniformHeight(c)+' px)',custom:'Benutzerdefiniert'})+
+        (mode==='custom'?'<label>Mindesthöhe in Pixeln<input type="number" min="0" data-key="min_height" value="'+minHeight(c)+'"></label>':'')+
+        select('actions_align','Aktionsbuttons',c.actions_align||'auto',{auto:'Automatisch',bottom:'Am unteren Rand',normal:'Unter den Sensoren'});
+      const progressLayout=i=>select('display','Fortschrittsanzeige',inlineProgress(i)?'inline':'row',{row:'Eigene Zeile',inline:'In der Sensorzeile'})+
+        select('progress_bar','Fortschrittsbalken',i.progress_bar||'auto',{auto:'Automatisch',bottom:'Am unteren Kartenrand',none:'Ausblenden'})+
+        '<span class="muted">Für den Balken die Gesamtdauer in Sekunden eintragen.</span>';
       const gestures=i=>['tap_action','hold_action'].map(key=>{
         const choices={none:'Keine Aktion','more-info':'Mehr Informationen'};
         if(key==='hold_action' && i.entity?.startsWith('timer.'))choices['timer.cancel']='Timer abbrechen';
@@ -776,7 +824,7 @@
           ${colorField(i.inactive_color||i.icon_color||'#808080','inactive_color','Inaktiv','#808080')}`:''}
           ${rows}<button type="button" data-add-check>+ Bedingung hinzufügen</button></details>`;
       };
-      this.shadowRoot.innerHTML='<style>:host{display:block}label{display:grid;gap:4px;font-size:13px}input,select,textarea,button{box-sizing:border-box;font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:10px;width:100%}input[type=checkbox]{width:auto}button{cursor:pointer}section{display:grid;gap:10px;border:1px solid var(--divider-color);border-radius:10px;padding:12px;margin:9px 0}.line{display:flex;gap:6px;align-items:center}.line button{width:auto}.muted{color:var(--secondary-text-color);font-size:12px}.picker{display:grid;gap:4px}.validation{font-size:11px;min-height:14px;color:var(--secondary-text-color)}.validation[data-status=error],.chip[data-status=error]{color:var(--error-color,#db4437)}.validation[data-status=warning],.chip[data-status=warning]{color:var(--warning-color,#e4a11b)}.validation[data-status=ok]{color:var(--success-color,#169b62)}input[aria-invalid=true]{border-color:var(--error-color,#db4437)}.results{display:none;max-height:230px;overflow:auto;border:1px solid var(--divider-color);border-radius:8px}.picker.open .results{display:grid}.result{border:0;border-bottom:1px solid var(--divider-color);border-radius:0;text-align:left;display:grid;gap:3px;min-height:48px}.result:hover,.result:focus-visible{background:var(--secondary-background-color)}.result-name{font-weight:550;font-size:13px}.result-id,.empty{color:var(--secondary-text-color);font-size:11px;overflow-wrap:anywhere}.empty{padding:10px}.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{display:flex;align-items:center;gap:5px;border:1px solid var(--divider-color);padding:3px 4px 3px 8px;border-radius:20px;font-size:12px;max-width:100%;overflow-wrap:anywhere}.chip button{border:0;width:30px;padding:5px;border-radius:50%}ha-icon-picker{display:block;width:100%}.icon-fallback{display:flex;align-items:center;gap:8px}.icon-fallback ha-icon{flex:none}.nav .results:not([hidden]){display:grid}.rule{display:flex;gap:5px;margin:8px 0;align-items:center;flex-wrap:wrap}.rule select{flex:2 1 124px}.rule input{flex:1 1 56px;min-width:0}.rule input[type=color]{height:40px;padding:3px;flex:0 0 42px}.rule button{width:38px}summary{cursor:pointer}.color-field{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.color-field input[type=color]{height:40px;width:62px;padding:4px;cursor:pointer}.color-field button{width:auto}.color-field button:disabled{opacity:.5}.color-field .muted{align-self:center}</style><datalist id="ourroom-icons">'+commonIcons.map(i=>'<option value="mdi:'+i+'"></option>').join('')+'</datalist><section>'+field('name','Raumname',c.name)+iconField(c.icon)+colorField(c.icon_color)+('<div class="nav"><label>Dashboard-Pfad (optional)<input type="search" autocomplete="off" placeholder="Dashboard, Ansicht oder Pfad" value="'+esc(c.navigation_path)+'"></label><div class="results" hidden></div></div>')+'<div class="chips">'+list(c.lights).map(id=>'<span class="chip" data-light-chip="'+esc(id)+'"><span class="chip-label">'+esc(id)+'</span><button type="button" data-remove-light="'+esc(id)+'" aria-label="'+esc(id)+' entfernen">×</button></span>').join('')+'</div>'+picker('lights','Licht / Switch hinzufügen')+check('light_icon_only',c.light_icon_only,'Lichtbutton nur als Symbol')+'<label><span><input type="checkbox" data-key="compact" '+(c.compact?'checked':'')+'> Kompakt</span></label></section><strong>Elemente</strong>'+list(c.items).map((i,n)=>'<section data-index="'+n+'"><div class="line"><strong>'+esc(i.name||i.type)+'</strong><button data-move="-1">↑</button><button data-move="1">↓</button><button data-delete>Entfernen</button></div><label>Typ<select data-key="type">'+['sensor','action','toggle','status','progress'].map(t=>'<option '+(i.type===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+field('name','Name',i.name)+picker('entity','Entität',i.entity)+iconField(i.icon)+(i.entity?'<button type="button" data-auto-reset>Entitätsicon verwenden</button>':'')+colorField(i.icon_color)+options(i)+(i.type==='action'?serviceField(i.service)+conditions(i):'')+(i.type==='progress'?gestures(i)+field('remaining_attribute','Restzeit-Attribut (optional)',i.remaining_attribute)+field('duration','Gesamtdauer in Sekunden (optional)',i.duration)+'<label>Einheit der Restzeit<select data-key="unit">'+['seconds','minutes','hours'].map(v=>'<option '+((i.unit||'seconds')===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>':'')+(i.type==='sensor'?field('unit','Einheit (optional)',i.unit):'')+visibility(i)+'</section>').join('')+'<button data-add>+ Element hinzufügen</button><p class="muted">Erweiterte Aktionsdaten und Zustandsbezeichnungen sind im YAML-Editor konfigurierbar.</p>';
+      this.shadowRoot.innerHTML='<style>:host{display:block}label{display:grid;gap:4px;font-size:13px}input,select,textarea,button{box-sizing:border-box;font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:10px;width:100%}input[type=checkbox]{width:auto}button{cursor:pointer}section{display:grid;gap:10px;border:1px solid var(--divider-color);border-radius:10px;padding:12px;margin:9px 0}.line{display:flex;gap:6px;align-items:center}.line button{width:auto}.muted{color:var(--secondary-text-color);font-size:12px}.picker{display:grid;gap:4px}.validation{font-size:11px;min-height:14px;color:var(--secondary-text-color)}.validation[data-status=error],.chip[data-status=error]{color:var(--error-color,#db4437)}.validation[data-status=warning],.chip[data-status=warning]{color:var(--warning-color,#e4a11b)}.validation[data-status=ok]{color:var(--success-color,#169b62)}input[aria-invalid=true]{border-color:var(--error-color,#db4437)}.results{display:none;max-height:230px;overflow:auto;border:1px solid var(--divider-color);border-radius:8px}.picker.open .results{display:grid}.result{border:0;border-bottom:1px solid var(--divider-color);border-radius:0;text-align:left;display:grid;gap:3px;min-height:48px}.result:hover,.result:focus-visible{background:var(--secondary-background-color)}.result-name{font-weight:550;font-size:13px}.result-id,.empty{color:var(--secondary-text-color);font-size:11px;overflow-wrap:anywhere}.empty{padding:10px}.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{display:flex;align-items:center;gap:5px;border:1px solid var(--divider-color);padding:3px 4px 3px 8px;border-radius:20px;font-size:12px;max-width:100%;overflow-wrap:anywhere}.chip button{border:0;width:30px;padding:5px;border-radius:50%}ha-icon-picker{display:block;width:100%}.icon-fallback{display:flex;align-items:center;gap:8px}.icon-fallback ha-icon{flex:none}.nav .results:not([hidden]){display:grid}.rule{display:flex;gap:5px;margin:8px 0;align-items:center;flex-wrap:wrap}.rule select{flex:2 1 124px}.rule input{flex:1 1 56px;min-width:0}.rule input[type=color]{height:40px;padding:3px;flex:0 0 42px}.rule button{width:38px}summary{cursor:pointer}.color-field{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.color-field input[type=color]{height:40px;width:62px;padding:4px;cursor:pointer}.color-field button{width:auto}.color-field button:disabled{opacity:.5}.color-field .muted{align-self:center}</style><datalist id="ourroom-icons">'+commonIcons.map(i=>'<option value="mdi:'+i+'"></option>').join('')+'</datalist><section>'+field('name','Raumname',c.name)+iconField(c.icon)+colorField(c.icon_color)+('<div class="nav"><label>Dashboard-Pfad (optional)<input type="search" autocomplete="off" placeholder="Dashboard, Ansicht oder Pfad" value="'+esc(c.navigation_path)+'"></label><div class="results" hidden></div></div>')+'<div class="chips">'+list(c.lights).map(id=>'<span class="chip" data-light-chip="'+esc(id)+'"><span class="chip-label">'+esc(id)+'</span><button type="button" data-remove-light="'+esc(id)+'" aria-label="'+esc(id)+' entfernen">×</button></span>').join('')+'</div>'+picker('lights','Licht / Switch hinzufügen')+check('light_icon_only',c.light_icon_only,'Lichtbutton nur als Symbol')+'<label><span><input type="checkbox" data-key="compact" '+(c.compact?'checked':'')+'> Kompakt</span></label>'+layout+'</section><strong>Elemente</strong>'+list(c.items).map((i,n)=>'<section data-index="'+n+'"><div class="line"><strong>'+esc(i.name||i.type)+'</strong><button data-move="-1">↑</button><button data-move="1">↓</button><button data-delete>Entfernen</button></div><label>Typ<select data-key="type">'+['sensor','action','toggle','status','progress'].map(t=>'<option '+(i.type===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+field('name','Name',i.name)+picker('entity','Entität',i.entity)+iconField(i.icon)+(i.entity?'<button type="button" data-auto-reset>Entitätsicon verwenden</button>':'')+colorField(i.icon_color)+options(i)+(i.type==='action'?serviceField(i.service)+conditions(i):'')+(i.type==='progress'?progressLayout(i)+gestures(i)+field('remaining_attribute','Restzeit-Attribut (optional)',i.remaining_attribute)+field('duration','Gesamtdauer in Sekunden (optional)',i.duration)+'<label>Einheit der Restzeit<select data-key="unit">'+['seconds','minutes','hours'].map(v=>'<option '+((i.unit||'seconds')===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>':'')+(i.type==='sensor'?field('unit','Einheit (optional)',i.unit):'')+visibility(i)+'</section>').join('')+'<button data-add>+ Element hinzufügen</button><p class="muted">Erweiterte Aktionsdaten und Zustandsbezeichnungen sind im YAML-Editor konfigurierbar.</p>';
       for(const area of this.shadowRoot.querySelectorAll('.conditions')){
         const parent=area.closest('[data-index]');
         this.bindRoomCapture(area.querySelector('[data-capture]'),parent);
